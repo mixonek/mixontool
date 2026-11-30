@@ -1,0 +1,14 @@
+# Files generated at runtime by MIXONTOOL go in mixontoolfiles/
+mixontoolfiles/*
+!mixontoolfiles/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Logs / editor junk
+*.log
+.DS_Store
+.vscode/
+.idea/
