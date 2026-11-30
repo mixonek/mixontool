@@ -1,0 +1,46 @@
+# Setup
+
+## Linux (Kali / Ubuntu / Debian)
+
+1. Install git and Python (Kali already has both):
+       sudo apt update && sudo apt install -y git python3
+
+2. Download MIXONTOOL:
+       git clone https://github.com/mixonek/mixontool.git
+       cd mixontool
+
+3. Start it:
+       bash launch.sh
+
+## Windows 10 / 11
+
+1. Install Python 3.10+ from https://www.python.org/downloads/
+   (tick "Add Python to PATH" during setup).
+2. Download the repo: Code → Download ZIP, then extract it.
+3. Double-click `launch.bat`.
+
+Tip: use Windows Terminal for the best look. Most of the tools only exist
+on Linux, so on Windows you can run MIXONTOOL inside WSL with Kali:
+       wsl --install -d kali-linux
+
+## Installing the tools
+
+Inside MIXONTOOL:
+- type a number (1-27) and press Enter, then `I` to install that tool,
+- or press `I` in the main menu → `A` to install every missing tool at once.
+
+It uses your package manager (apt / dnf / pacman / pip) and asks for your
+sudo password when needed. Tools that can't be installed automatically are
+listed in TOOLS.txt with their official download links.
+
+## Updating
+
+       cd mixontool
+       git pull
+
+## Problems?
+
+- "python3: command not found" → sudo apt install python3
+- "Permission denied" on launch.sh → run it with: bash launch.sh
+- A tool shows "not installed" after installing → restart MIXONTOOL
+- Colors look broken → use a modern terminal (Windows Terminal, GNOME Terminal, Kitty)
