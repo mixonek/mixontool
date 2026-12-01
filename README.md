@@ -75,7 +75,11 @@ Once it boots, type at the `$` prompt and press **Enter**:
 | `D`        | Diagnostics (versions + health check)    |
 | `Q`        | Quit                                     |
 
-Opening a tool shows its status: press `R` to run it or `I` to install it.
+Opening a tool shows its status: type `r` to run it, `i` to install it, or
+`quit` to go back. Running a tool clears the screen and starts the real tool
+exactly as if you typed it yourself (its own banner, menu and prompt), with
+only the MIXONTOOL repo link above it. When the tool ends (or `Ctrl+C`), type
+`quit` to return to a clean main menu.
 Installing uses your package manager and asks for `sudo` when needed.
 
 ---

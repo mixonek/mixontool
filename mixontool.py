@@ -22,6 +22,7 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
+
 def _enable_vt() -> None:
     """Windows: (re)enable ANSI escape processing on the console."""
     if os.name != "nt":
@@ -93,10 +94,6 @@ YELLOW = "\033[38;2;245;205;70m"
 RED = "\033[38;2;245;85;85m"
 
 
-def rgb(r: int, g: int, b: int) -> str:
-    return f"\033[38;2;{r};{g};{b}m"
-
-
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -124,9 +121,6 @@ def wipe_terminal() -> None:
         os.system("cls")                   # legacy consoles ignore ESC[3J
         sys.stdout.write(CLEAN_PAGE)
         sys.stdout.flush()
-
-
-clear_screen = wipe_terminal
 
 
 def hide_cursor() -> None:
@@ -255,12 +249,8 @@ def detect_pkg_manager() -> str:
 FRAME = WHITE
 
 
-def rainbow_run(chars: str, start_col: int = 0, phase: float = 0.0) -> str:
+def frame_text(chars: str) -> str:
     return FRAME + chars + RESET
-
-
-def rainbow_char(col: int, ch: str, phase: float = 0.0) -> str:
-    return FRAME + ch + RESET
 
 
 # ---------------------------------------------------------------------------
@@ -500,7 +490,7 @@ def boot_animation() -> None:
     # from the first frame without adding any startup delay
     scanner = threading.Thread(target=_background_discovery, args=(5.0,), daemon=True)
     scanner.start()
-    clear_screen()
+    wipe_terminal()
     _play_intro()
     scanner.join(timeout=1.5)
     if not INSTALLED_CACHE:
@@ -926,7 +916,7 @@ COL_3_KEYS = ["19", "20", "21", "22", "23", "24", "25", "26", "27"]
 CAT_TITLES = ["OSINT & Recon", "Web & Password", "Exploit & System"]
 
 
-# Cache of installed tool codes so the animated menu never hits the disk
+# Cache of installed tool codes so the menu never hits the disk
 # on every frame (that was the cause of the ~2fps lag).
 INSTALLED_CACHE: set[str] = set()
 
@@ -935,10 +925,6 @@ def refresh_installed() -> set[str]:
     global INSTALLED_CACHE
     INSTALLED_CACHE = {c for c, item in TOOLS_27.items() if find_binary(item["bins"])}
     return INSTALLED_CACHE
-
-
-def is_installed(code: str) -> bool:
-    return code in INSTALLED_CACHE
 
 
 _OUT_ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-Z\\-_]")
@@ -1042,7 +1028,7 @@ def get_installed_stats() -> tuple[int, list[tuple[str, dict, str]]]:
 
 
 # ---------------------------------------------------------------------------
-#  NON-BLOCKING KEY READER  (for the animated menu)
+#  NON-BLOCKING KEY READER  (menu and command lines)
 # ---------------------------------------------------------------------------
 class KeyReader:
     """Raw, lossless single-key reader (POSIX: os.read on the tty; Windows: msvcrt).
@@ -1150,7 +1136,6 @@ class KeyReader:
 # ---------------------------------------------------------------------------
 #  MAIN MENU RENDER  (white ASCII + text, white borders)
 # ---------------------------------------------------------------------------
-MARGIN = 2
 COLW = 28
 INNER = COLW * 3  # 84
 
@@ -1170,7 +1155,7 @@ def _slot(code: str) -> list[tuple[str, str]]:
     return [(" ", WHITE), (f"[{int(code)}]".ljust(5), code_col), (f"{tool['name']:<15}", name_col), dot]
 
 
-def build_menu(phase: float, buffer: str, with_prompt: bool, msg: str = "") -> str:
+def build_menu(buffer: str, with_prompt: bool, msg: str = "") -> str:
     cols, _ = term_size()
     installed = len(INSTALLED_CACHE)  # cached -> no disk access per frame
 
@@ -1179,12 +1164,8 @@ def build_menu(phase: float, buffer: str, with_prompt: bool, msg: str = "") -> s
     block_w = max(art_w, frame_w)
     outer = max(0, (cols - block_w) // 2)
     bl = outer + (block_w - frame_w) // 2  # box left column (0-based)
-    left_col = bl
-    right_col = bl + 1 + INNER
     indent = " " * bl
-
-    def bar(col):  # single white vertical bar at absolute column
-        return rainbow_char(col, "│", phase)
+    bar = frame_text("│")                   # white vertical box edge
 
     lines: list[str] = []
 
@@ -1198,7 +1179,7 @@ def build_menu(phase: float, buffer: str, with_prompt: bool, msg: str = "") -> s
     lines.append("")
 
     # top border
-    lines.append(indent + rainbow_run("┌" + "─" * INNER + "┐", left_col, phase))
+    lines.append(indent + frame_text("┌" + "─" * INNER + "┐"))
 
     # controls row
     ctrl = [("  ", WHITE),
@@ -1208,36 +1189,36 @@ def build_menu(phase: float, buffer: str, with_prompt: bool, msg: str = "") -> s
     right = f"Tools {installed}/27 "
     cvis = sum(len(t) for t, _ in ctrl) + len(right)
     body = "".join(f"{c}{t}{RESET}" for t, c in ctrl) + " " * max(0, INNER - cvis) + f"{BLUE_SOFT}{right}{RESET}"
-    lines.append(indent + bar(left_col) + body + bar(right_col))
+    lines.append(indent + bar + body + bar)
 
     # spacer
-    lines.append(indent + bar(left_col) + " " * INNER + bar(right_col))
+    lines.append(indent + bar + " " * INNER + bar)
 
     # category titles row (white)
     titles = ""
     for t in CAT_TITLES:
         titles += f"{WHITE}{BOLD}  {t}{RESET}" + " " * max(0, COLW - len(t) - 2)
-    lines.append(indent + bar(left_col) + titles + bar(right_col))
+    lines.append(indent + bar + titles + bar)
 
     # underline row under the three columns
     und = ""
     for i in range(3):
         und += "  " + "─" * (COLW - 3) + " "
-    und = rainbow_run(und[:INNER], left_col + 1, phase + 0.3)
-    lines.append(indent + bar(left_col) + und + bar(right_col))
+    und = frame_text(und[:INNER])
+    lines.append(indent + bar + und + bar)
 
     # tool rows
     for r in range(9):
         row_body = _pad_cell(_slot(COL_1_KEYS[r])) + _pad_cell(_slot(COL_2_KEYS[r])) + _pad_cell(_slot(COL_3_KEYS[r]))
-        lines.append(indent + bar(left_col) + row_body + bar(right_col))
+        lines.append(indent + bar + row_body + bar)
 
     # bottom border
-    lines.append(indent + rainbow_run("└" + "─" * INNER + "┘", left_col, phase))
+    lines.append(indent + frame_text("└" + "─" * INNER + "┘"))
 
     if with_prompt:
         cursor = "▏"
         lines.append("")
-        lines.append(indent + f"{rainbow_char(left_col, '$', phase)} {WHITE}{buffer}{RESET}{BLUE}{cursor}{RESET}")
+        lines.append(indent + f"{frame_text('$')} {WHITE}{buffer}{RESET}{BLUE}{cursor}{RESET}")
         hint = f"{RED}{msg}{RESET}" if msg else f"{GRAY}type 1-27, I, D or Q and press Enter{RESET}"
         lines.append(indent + "  " + hint)
 
@@ -1247,7 +1228,7 @@ def build_menu(phase: float, buffer: str, with_prompt: bool, msg: str = "") -> s
 
 
 def _normalize_cmd(text: str) -> str | None:
-    """'p' / 'P' / ' 5 ' / '05' -> canonical command, or None if invalid."""
+    """'i' / 'D' / ' 5 ' / '05' -> canonical command, or None if invalid."""
     t = text.strip().lower()
     if t in ("i", "d", "q"):
         return t
@@ -1257,14 +1238,14 @@ def _normalize_cmd(text: str) -> str | None:
 
 
 def main_menu() -> str:
-    """Returns a validated command: 'i', 'd', 'p', 'q' or a tool code '01'..'27'.
+    """Returns a validated command: 'i', 'd', 'q' or a tool code '01'..'27'.
 
     Nothing runs until Enter is pressed, so a stray key never triggers an action.
     """
     reader = KeyReader()
     if not reader.start():
-        clear_screen()
-        sys.stdout.write(build_menu(0.0, "", with_prompt=False))
+        wipe_terminal()
+        sys.stdout.write(build_menu("", with_prompt=False))
         sys.stdout.write("\n\n")
         sys.stdout.flush()
         while True:
@@ -1289,7 +1270,7 @@ def main_menu() -> str:
             if state != drawn:
                 if drawn is None or drawn[2] != size:
                     wipe_terminal()
-                sys.stdout.write(build_menu(0.0, buffer, True, msg))
+                sys.stdout.write(build_menu(buffer, True, msg))
                 sys.stdout.flush()
                 drawn = state
             key = reader.get(0.1)
@@ -1386,8 +1367,8 @@ def wait_for_quit(hint: str = "type quit to return to the menu") -> None:
     command_line(f"  {GRAY}{hint}:{RESET} ")
 
 
-def hr(width: int, phase: float = 0.0) -> str:
-    return "  " + rainbow_run("─" * width, 2, phase)
+def hr(width: int) -> str:
+    return "  " + frame_text("─" * width)
 
 
 def _sigint_passthrough(signum, frame) -> None:
@@ -1520,7 +1501,7 @@ def install_selected_tools(targets) -> None:
 def run_diagnostics_report() -> None:
     global INSTALLED_CACHE
     while True:
-        clear_screen()
+        wipe_terminal()
         print()
         print(f"  {WHITE}{BOLD}ENVIRONMENT & TOOL DIAGNOSTICS{RESET}")
         print(hr(88))
@@ -1587,7 +1568,7 @@ def run_diagnostics_report() -> None:
 
 
 def install_all_tools() -> None:
-    clear_screen()
+    wipe_terminal()
     installed, missing = get_installed_stats()
     print()
     print(f"  {WHITE}{BOLD}MIXONTOOL BULK INSTALLER (ALL 27 TOOLS){RESET}")
@@ -1613,21 +1594,21 @@ def install_all_tools() -> None:
     install_selected_tools(missing)
 
 
-def _panel_lines(title: str, rows: list[str], footer: list[str], phase: float, width: int = 66) -> list[str]:
+def _panel_lines(title: str, rows: list[str], footer: list[str], width: int = 66) -> list[str]:
     """White-bordered panel as a list of lines."""
-    lb = rainbow_char(2, "│", phase)
-    rb = rainbow_char(3 + width, "│", phase)
+    lb = frame_text("│")
+    rb = frame_text("│")
 
     def row_line(content: str) -> str:
         return f"  {lb} {content}" + " " * max(0, width - 1 - vis_len(content)) + rb
 
-    out = ["  " + rainbow_run("┌" + "─" * width + "┐", 2, phase),
+    out = ["  " + frame_text("┌" + "─" * width + "┐"),
            row_line(f"{WHITE}{BOLD}{title}{RESET}"),
-           "  " + rainbow_run("├" + "─" * width + "┤", 2, phase)]
+           "  " + frame_text("├" + "─" * width + "┤")]
     out += [row_line(r) for r in rows]
-    out.append("  " + rainbow_run("├" + "─" * width + "┤", 2, phase))
+    out.append("  " + frame_text("├" + "─" * width + "┤"))
     out += [row_line(r) for r in footer]
-    out.append("  " + rainbow_run("└" + "─" * width + "┘", 2, phase))
+    out.append("  " + frame_text("└" + "─" * width + "┘"))
     return out
 
 
@@ -1645,7 +1626,7 @@ def show_info_screen() -> None:
     ]
     footer = [f"{WHITE}[A] Install all tools     [quit] Return{RESET}"]
     wipe_terminal()
-    sys.stdout.write(_frame([""] + _panel_lines("MIXONTOOL  -  INFO & CREATOR", rows, footer, 0.0)) + "\n\n")
+    sys.stdout.write(_frame([""] + _panel_lines("MIXONTOOL  -  INFO & CREATOR", rows, footer)) + "\n\n")
     if command_line(f"  {WHITE}${RESET} ", accept=lambda v: v == "a") == "a":
         _on_normal_terminal(install_all_tools)
 
