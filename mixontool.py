@@ -109,9 +109,24 @@ def term_size() -> tuple[int, int]:
     return s.columns, s.lines
 
 
-def clear_screen() -> None:
-    sys.stdout.write("\033[2J\033[H")
+CLEAN_PAGE = "\033[H\033[2J\033[3J"   # cursor home + clear screen + clear scrollback
+
+
+def wipe_terminal() -> None:
+    """Clear the screen AND the scrollback, so nothing old can be scrolled back to.
+
+    Used everywhere MIXONTOOL changes page: before a tool starts, when going
+    back to the main menu and between its own screens.
+    """
+    sys.stdout.write("\033[0m" + CLEAN_PAGE)
     sys.stdout.flush()
+    if _IS_NT:
+        os.system("cls")                   # legacy consoles ignore ESC[3J
+        sys.stdout.write(CLEAN_PAGE)
+        sys.stdout.flush()
+
+
+clear_screen = wipe_terminal
 
 
 def hide_cursor() -> None:
@@ -1273,7 +1288,7 @@ def main_menu() -> str:
             state = (buffer, msg, size, frozenset(INSTALLED_CACHE))
             if state != drawn:
                 if drawn is None or drawn[2] != size:
-                    sys.stdout.write("\033[2J")
+                    wipe_terminal()
                 sys.stdout.write(build_menu(0.0, buffer, True, msg))
                 sys.stdout.flush()
                 drawn = state
@@ -1305,11 +1320,70 @@ def main_menu() -> str:
 # ---------------------------------------------------------------------------
 #  INSTALL / DIAGNOSTICS / INFO
 # ---------------------------------------------------------------------------
-def _pause(prompt: str) -> None:
+def command_line(prompt: str, accept=None) -> str:
+    """One-line prompt that waits for `quit` (or a command `accept` allows).
+
+    `quit` is matched case-insensitively with surrounding spaces ignored.
+    Anything else is silently wiped from the line and the prompt keeps
+    waiting. Ctrl+C, Ctrl+D and EOF count as `quit`.
+    Returns "quit" or the accepted command (stripped, lowercase).
+    """
+    def ok(v: str) -> bool:
+        return v == "quit" or (accept is not None and accept(v))
+
+    reader = KeyReader()
+    if not reader.start():                 # stdin is not a terminal
+        while True:
+            try:
+                v = input(prompt).strip().lower()
+            except (EOFError, KeyboardInterrupt):
+                return "quit"
+            if ok(v):
+                return v
+    reader.flush()
+    show_cursor()
+    buf = ""
+
+    def draw() -> None:
+        sys.stdout.write("\r\033[2K" + prompt + WHITE + buf + RESET)
+        sys.stdout.flush()
+
+    draw()
     try:
-        input(prompt)
-    except EOFError:
-        pass
+        while True:
+            k = reader.get(0.2)
+            if k is None:
+                continue
+            if k in ("\r", "\n"):
+                v = buf.strip().lower()
+                if ok(v):
+                    sys.stdout.write("\r\033[2K")
+                    sys.stdout.flush()
+                    return v
+                buf = ""                   # not a command: wipe it, keep waiting
+            elif k in ("\x03", "\x04"):
+                return "quit"
+            elif k == "\x1b":
+                reader.skip_escape()
+                continue
+            elif k in ("\x7f", "\b"):
+                buf = buf[:-1]
+            elif k == "\x15":              # Ctrl+U: clear the line
+                buf = ""
+            elif k.isprintable() and vis_len(prompt) + len(buf) + 2 < term_size()[0]:
+                buf += k                   # never wraps, so the line can always be wiped
+            else:
+                continue
+            draw()
+    except KeyboardInterrupt:
+        return "quit"
+    finally:
+        reader.stop()
+
+
+def wait_for_quit(hint: str = "type quit to return to the menu") -> None:
+    """Block until the user types `quit` (Ctrl+C / EOF also leave)."""
+    command_line(f"  {GRAY}{hint}:{RESET} ")
 
 
 def hr(width: int, phase: float = 0.0) -> str:
@@ -1440,7 +1514,7 @@ def install_selected_tools(targets) -> None:
     print(hr(78))
     print(f"  {GREEN}Succeeded:{RESET} {WHITE}{ok}{RESET}   {RED}Failed/Manual:{RESET} {WHITE}{fail}{RESET}")
     print(hr(78))
-    _pause(f"  {BLUE}Press ENTER to continue...{RESET}")
+    wait_for_quit("type quit to continue")
 
 
 def run_diagnostics_report() -> None:
@@ -1496,28 +1570,20 @@ def run_diagnostics_report() -> None:
         print(hr(88))
         if not actionable:
             print(f"  {GREEN}[+] Everything installed and working!{RESET}")
-            try:
-                input(f"\n  {BLUE}Press ENTER to return...{RESET}")
-            except EOFError:
-                pass
+            print()
+            wait_for_quit()
             return
         print(f"  {WHITE}Actions:{RESET} {GREEN}all{RESET}=install/fix all  |  "
-              f"{BLUE}1-27{RESET}=one tool  |  {BLUE}ENTER{RESET}=return")
-        try:
-            choice = input(f"  {BLUE}Select: {RESET}").strip().lower()
-        except EOFError:
-            return
-        if choice == "":
+              f"{BLUE}1-27{RESET}=one tool  |  {BLUE}quit{RESET}=return")
+        choice = command_line(f"  {BLUE}Select: {RESET}",
+                              accept=lambda v: v == "all" or (v.isdigit() and _normalize_cmd(v) in TOOLS_27))
+        if choice == "quit":
             return
         if choice == "all":
             _on_normal_terminal(install_selected_tools, actionable)
         else:
-            norm = _normalize_cmd(choice) if choice.isdigit() else None
-            if norm in TOOLS_27:
-                _on_normal_terminal(install_selected_tools, [(norm, TOOLS_27[norm], install_hint(TOOLS_27[norm]))])
-            else:
-                print(f"\n  {RED}[!] Invalid selection.{RESET}")
-                time.sleep(0.6)
+            norm = _normalize_cmd(choice)
+            _on_normal_terminal(install_selected_tools, [(norm, TOOLS_27[norm], install_hint(TOOLS_27[norm]))])
 
 
 def install_all_tools() -> None:
@@ -1531,7 +1597,7 @@ def install_all_tools() -> None:
     print(hr(78))
     if not missing:
         print(f"\n  {GREEN}[+] All 27 tools already installed!{RESET}\n")
-        _pause(f"  {BLUE}Press ENTER to return...{RESET}")
+        wait_for_quit()
         return
     for code, item, cmd in missing:
         print(f"   {BLUE}|-{RESET} {WHITE}{'[' + str(int(code)) + ']':<5}{RESET}{WHITE}{item['name']:<14}{RESET} {GRAY}({cmd[:46]}){RESET}")
@@ -1545,50 +1611,6 @@ def install_all_tools() -> None:
         time.sleep(0.6)
         return
     install_selected_tools(missing)
-
-
-def animated_screen(render_fn, valid_keys=None) -> str:
-    """Show a single-choice screen (redrawn when the terminal is resized).
-
-    render_fn(phase) -> full frame string (home-anchored, clears to end).
-    Returns the pressed key (lowercased), or "" for Enter. Falls back to a
-    static frame + input() when stdin is not a TTY.
-    """
-    reader = KeyReader()
-    if not reader.start():
-        sys.stdout.write(render_fn(0.0))
-        sys.stdout.flush()
-        try:
-            return input("  > ").strip().lower()
-        except EOFError:
-            return ""
-    reader.flush()
-    hide_cursor()
-    drawn = None
-    try:
-        while True:
-            size = term_size()
-            if size != drawn:                    # static white UI: redraw on resize only
-                sys.stdout.write("\033[2J" + render_fn(0.0))
-                sys.stdout.flush()
-                drawn = size
-            k = reader.get(0.1)
-            if k is None:
-                continue
-            if k in ("\r", "\n"):
-                return ""
-            if k == "\x03":
-                raise KeyboardInterrupt
-            if k == "\x1b":
-                reader.skip_escape()
-                continue
-            if k.isprintable():
-                kk = k.lower()
-                if valid_keys is None or kk in valid_keys:
-                    return kk
-    finally:
-        reader.stop()
-        show_cursor()
 
 
 def _panel_lines(title: str, rows: list[str], footer: list[str], phase: float, width: int = 66) -> list[str]:
@@ -1621,48 +1643,16 @@ def show_info_screen() -> None:
         f"{WHITE}Status:{RESET}       {BLUE}{installed}/{len(TOOLS_27)}{RESET} {WHITE}installed ({len(missing)} missing){RESET}",
         f"{GRAY}For authorized security testing / educational use only.{RESET}",
     ]
-    footer = [f"{WHITE}[A] Install all tools     [ENTER] Return{RESET}"]
-
-    def render(phase):
-        return _frame([""] + _panel_lines("MIXONTOOL  -  INFO & CREATOR", rows, footer, phase))
-
-    if animated_screen(render, valid_keys={"a"}) == "a":
+    footer = [f"{WHITE}[A] Install all tools     [quit] Return{RESET}"]
+    wipe_terminal()
+    sys.stdout.write(_frame([""] + _panel_lines("MIXONTOOL  -  INFO & CREATOR", rows, footer, 0.0)) + "\n\n")
+    if command_line(f"  {WHITE}${RESET} ", accept=lambda v: v == "a") == "a":
         _on_normal_terminal(install_all_tools)
 
 
 # ---------------------------------------------------------------------------
 #  TOOL LAUNCHER
 # ---------------------------------------------------------------------------
-def _read_choice(valid_keys: set) -> str:
-    """Blocking single-key read for a static screen. '' == Enter."""
-    reader = KeyReader()
-    if not reader.start():
-        try:
-            return input("  > ").strip().lower()[:1]
-        except EOFError:
-            return ""
-    reader.flush()
-    try:
-        while True:
-            k = reader.get(0.2)
-            if k is None:
-                continue
-            if k in ("\r", "\n"):
-                return ""
-            if k == "\x03":
-                raise KeyboardInterrupt
-            if k == "\x1b":
-                reader.skip_escape()
-                continue
-            if k.isprintable() and k.lower() in valid_keys:
-                return k.lower()
-    finally:
-        reader.stop()
-
-
-CLEAN_PAGE = "\033[H\033[2J\033[3J"   # cursor home + clear screen + clear scrollback
-
-
 # modes a crashed or careless tool can leave switched on
 TERM_SANE = ("\033[0m"              # colours / attributes
              "\033[?1049l"          # leave a tool's alternate screen
@@ -1713,13 +1703,12 @@ def _on_normal_terminal(fn, *a, **k):
     state = _save_terminal()
     leave_alt_screen()
     show_cursor()
-    sys.stdout.write(CLEAN_PAGE)
-    sys.stdout.flush()
+    wipe_terminal()
     try:
         return fn(*a, **k)
     finally:
         _restore_terminal(state)
-        sys.stdout.write(CLEAN_PAGE)
+        wipe_terminal()
         sys.stdout.flush()
         enter_alt_screen()
         hide_cursor()
@@ -1757,7 +1746,8 @@ def _tool_argv(item: dict, path: str, args: list[str]) -> tuple[list[str], str |
     return [os.path.basename(path)] + args, path
 
 
-def _run_installed_tool(code: str, item: dict, path: str) -> None:
+def _ask_tool_args(code: str, item: dict) -> list[str] | None:
+    """Arguments for the tool (None = cancelled)."""
     _repo_line()
     print()
     print(f"  {WHITE}{BOLD}[{int(code)}] {item['label']}{RESET}")
@@ -1765,44 +1755,55 @@ def _run_installed_tool(code: str, item: dict, path: str) -> None:
         try:
             raw = input(f"  {WHITE}Arguments{RESET} {GRAY}(Enter = none, x = cancel):{RESET} ").strip()
         except (EOFError, KeyboardInterrupt):
-            return
+            return None
         if raw.lower() == "x":
-            return
+            return None
         try:
-            parsed = _split_args(raw) if raw else []
-            break
+            return _split_args(raw) if raw else []
         except ValueError as exc:
             print(f"  {RED}[!] Argument error: {exc}{RESET}")
-    cmd, executable = _tool_argv(item, path, parsed)
-    # fresh page: the repo link on top, then only the tool's own output
-    sys.stdout.write(CLEAN_PAGE)
-    _repo_line()
-    started = time.monotonic()
-    status = ""
-    cwd = str(FILES_DIR) if FILES_DIR.is_dir() else None   # result files land in mixontoolfiles/
-    try:
-        # inherited terminal (no pipes): the tool draws its own banner, colours and prompt;
-        # Ctrl+C goes to the tool only (e.g. aborts a msfconsole module), not to MIXONTOOL
-        rc = _run_foreground(cmd, cwd=cwd, executable=executable)
-        status = "stopped (Ctrl+C)" if _was_interrupted(rc) else f"exit code {rc}"
-        write_diag_log(f"Tool [{code}] {item['name']} exit={rc}")
-    except KeyboardInterrupt:
-        status = "stopped (Ctrl+C)"
-    except OSError as exc:
-        status = f"error: {exc}"
-    took = time.monotonic() - started
-    print()
-    print(hr(70))
-    print(f"  {WHITE}{item['label']} finished{RESET} {GRAY}- {status}, {took:.1f}s{RESET}")
-    try:
-        input(f"  {GRAY}Press Enter to return to MIXONTOOL...{RESET}")
-    except (EOFError, KeyboardInterrupt):
-        pass
+
+
+def _tool_session(code: str, item: dict, path: str | None) -> None:
+    state = _save_terminal()
+    if path:
+        args = _ask_tool_args(code, item)
+        if args is None:
+            return
+        cmd, executable = _tool_argv(item, path, args)
+        # fresh page: the repo link on top, then only the tool's own output
+        wipe_terminal()
+        _repo_line()
+        cwd = str(FILES_DIR) if FILES_DIR.is_dir() else None   # result files land in mixontoolfiles/
+        missing = False
+        try:
+            # inherited terminal (no pipes): the tool draws its own banner, colours and prompt;
+            # Ctrl+C goes to the tool only (e.g. aborts a msfconsole module), not to MIXONTOOL
+            rc = _run_foreground(cmd, cwd=cwd, executable=executable)
+            status = "stopped (Ctrl+C)" if _was_interrupted(rc) else f"exit={rc}"
+        except OSError as exc:             # removed / not executable any more
+            status, missing = f"error: {exc}", True
+        write_diag_log(f"Tool [{code}] {item['name']} {status}")
+        _restore_terminal(state)           # the tool may have left the terminal broken
+        sys.stdout.write("\n")
+    else:
+        _repo_line()
+        missing = True
+    if missing:
+        print()
+        print(f"  {RED}[!] {item['label']} is not installed.{RESET} {GRAY}{install_hint(item)}{RESET}")
+        print()
+    wait_for_quit()
+
+
+def run_tool(code: str, item: dict, path: str | None) -> None:
+    """run -> tool -> quit -> clean main menu: the one flow every tool goes through."""
+    _on_normal_terminal(_tool_session, code, item, path)
 
 
 def run_tool_launcher(code: str) -> None:
     item = TOOLS_27[code]
-    clear_screen()
+    wipe_terminal()
     print(f"\n  {WHITE}{BOLD}[{int(code)}] {item['label']}{RESET}")
     print(f"  {GRAY}Searching your system for {item['label']}...{RESET}")
     sys.stdout.flush()
@@ -1812,7 +1813,7 @@ def run_tool_launcher(code: str) -> None:
         INSTALLED_CACHE.add(code)               # found (maybe by disk scan) -> green dot in menu
     else:
         INSTALLED_CACHE.discard(code)
-    clear_screen()
+    wipe_terminal()
     print()
     print(f"  {WHITE}{BOLD}[{int(code)}] {item['label']}{RESET}")
     print(hr(70))
@@ -1822,18 +1823,18 @@ def run_tool_launcher(code: str) -> None:
         print(f"  {WHITE}Status:{RESET}      {GREEN}INSTALLED{RESET} {GRAY}({path}){RESET}")
         print(f"  {WHITE}Version:{RESET}     {BLUE}{info['version']}{RESET}")
         print()
-        print(f"  {WHITE}Run? [R]     Reinstall? [I]     Main menu [Enter]{RESET}")
-        choice = _read_choice({"r", "i"})
+        print(f"  {WHITE}Run? [R]     Reinstall? [I]     Main menu [quit]{RESET}")
+        choice = command_line(f"  {WHITE}${RESET} ", accept=lambda v: v in ("r", "i"))
         if choice == "r":
-            _on_normal_terminal(_run_installed_tool, code, item, path)
+            run_tool(code, item, path)
         elif choice == "i":
             _on_normal_terminal(install_selected_tools, [(code, item, info["hint"])])
     else:
         print(f"  {WHITE}Status:{RESET}      {RED}NOT FOUND IN PATH{RESET}")
         print(f"  {WHITE}Install:{RESET}     {WHITE}{info['hint']}{RESET}")
         print()
-        print(f"  {WHITE}Install now? [I]      Main menu [Enter]{RESET}")
-        if _read_choice({"i"}) == "i":
+        print(f"  {WHITE}Install now? [I]      Main menu [quit]{RESET}")
+        if command_line(f"  {WHITE}${RESET} ", accept=lambda v: v == "i") == "i":
             _on_normal_terminal(install_selected_tools, [(code, item, info["hint"])])
 
 
@@ -1863,7 +1864,7 @@ def main() -> None:
     finally:
         show_cursor()
         leave_alt_screen()
-        sys.stdout.write(RESET + CLEAN_PAGE)   # leave a clean terminal behind
+        wipe_terminal()                    # leave a clean terminal behind
         print(f"  {WHITE}mixontool{RESET}  {GRAY}{REPO_URL}{RESET}")
 
 
