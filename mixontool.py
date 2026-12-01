@@ -5,7 +5,6 @@ https://github.com/mixonek/mixontool
 Written in Python.
 """
 
-import colorsys
 import json
 import os
 import re
@@ -22,8 +21,42 @@ from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
 
-if os.name == "nt":
+def _enable_vt() -> None:
+    """Windows: (re)enable ANSI escape processing on the console."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.GetStdHandle(-11)                 # STD_OUTPUT_HANDLE
+        mode = ctypes.c_uint32()
+        if k32.GetConsoleMode(h, ctypes.byref(mode)):
+            k32.SetConsoleMode(h, mode.value | 0x0004 | 0x0001)  # VT processing + processed output
+            return
+    except Exception:
+        pass
     os.system("")
+
+
+def _console_input_mode(value=None):
+    """Windows: read (value=None) or restore the console input mode."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        h = k32.GetStdHandle(-10)                 # STD_INPUT_HANDLE
+        if value is None:
+            mode = ctypes.c_uint32()
+            return mode.value if k32.GetConsoleMode(h, ctypes.byref(mode)) else None
+        k32.SetConsoleMode(h, value)
+    except Exception:
+        pass
+    return None
+
+
+if os.name == "nt":
+    _enable_vt()
     for _stream in (sys.stdout, sys.stdin):
         try:
             _stream.reconfigure(encoding="utf-8", errors="replace")
@@ -62,20 +95,6 @@ def rgb(r: int, g: int, b: int) -> str:
     return f"\033[38;2;{r};{g};{b}m"
 
 
-_HSV_CACHE: dict[int, str] = {}
-
-
-def hsv(h: float) -> str:
-    # cache by 1-degree hue buckets -> keeps the flowing rainbow cheap
-    k = int((h % 1.0) * 360) % 360
-    c = _HSV_CACHE.get(k)
-    if c is None:
-        r, g, b = colorsys.hsv_to_rgb(k / 360.0, 0.85, 1.0)
-        c = rgb(int(r * 255), int(g * 255), int(b * 255))
-        _HSV_CACHE[k] = c
-    return c
-
-
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*m")
 
 
@@ -111,8 +130,34 @@ def leave_alt_screen() -> None:
     sys.stdout.write("\033[?1049l"); sys.stdout.flush()
 
 
+def _win_is_fullscreen() -> bool:
+    """Windows: does the foreground window cover its whole monitor?"""
+    import ctypes
+    from ctypes import wintypes
+
+    class MONITORINFO(ctypes.Structure):
+        _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", wintypes.RECT),
+                    ("rcWork", wintypes.RECT), ("dwFlags", wintypes.DWORD)]
+
+    u32 = ctypes.windll.user32
+    u32.GetForegroundWindow.restype = wintypes.HWND
+    u32.MonitorFromWindow.restype = wintypes.HANDLE
+    u32.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+    hwnd = u32.GetForegroundWindow()
+    rect = wintypes.RECT()
+    if not hwnd or not u32.GetWindowRect(hwnd, ctypes.byref(rect)):
+        return False
+    mi = MONITORINFO()
+    mi.cbSize = ctypes.sizeof(MONITORINFO)
+    if not u32.GetMonitorInfoW(u32.MonitorFromWindow(hwnd, 2), ctypes.byref(mi)):  # NEAREST
+        return False
+    m = mi.rcMonitor
+    return rect.left <= m.left and rect.top <= m.top and rect.right >= m.right and rect.bottom >= m.bottom
+
+
 def enable_fullscreen() -> None:
     """Best-effort make the terminal window go fullscreen on launch."""
+    before = term_size()
     if os.name == "nt":
         try:
             import ctypes
@@ -120,10 +165,12 @@ def enable_fullscreen() -> None:
             hwnd = ctypes.windll.kernel32.GetConsoleWindow()
             if hwnd:
                 u32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
-            # Windows Terminal / conhost toggle fullscreen with F11
-            VK_F11 = 0x7A
-            u32.keybd_event(VK_F11, 0, 0, 0)
-            u32.keybd_event(VK_F11, 0, 2, 0)  # KEYEVENTF_KEYUP
+            # F11 is a toggle: pressing it in a window that is already fullscreen
+            # (e.g. second launch in the same window) would leave fullscreen
+            if not _win_is_fullscreen():
+                VK_F11 = 0x7A
+                u32.keybd_event(VK_F11, 0, 0, 0)
+                u32.keybd_event(VK_F11, 0, 2, 0)  # KEYEVENTF_KEYUP
         except Exception:
             pass
     else:
@@ -135,9 +182,19 @@ def enable_fullscreen() -> None:
             done = (_quiet_run(["xdotool", "getactivewindow", "windowstate", "--add", "FULLSCREEN"])
                     or _quiet_run(["xdotool", "getactivewindow", "key", "F11"]))
         if not done:
-            sys.stdout.write("\033[9;1t")  # xterm/VTE maximize request
+            sys.stdout.write("\033[10;1t\033[9;1t")  # xterm/VTE fullscreen, else maximize
             sys.stdout.flush()
-    time.sleep(0.25)
+    # wait until the window has finished resizing, so the intro is centred
+    # on the final size (no change within ~0.4s -> nothing to wait for)
+    deadline = time.monotonic() + 1.2
+    last, stable = before, 0
+    while time.monotonic() < deadline:
+        time.sleep(0.05)
+        now = term_size()
+        stable = stable + 1 if now == last else 0
+        last = now
+        if (now != before and stable >= 3) or (now == before and time.monotonic() > deadline - 0.8):
+            break
 
 
 def _quiet_run(argv: list[str], timeout: float = 2.0) -> bool:
@@ -176,36 +233,23 @@ def detect_pkg_manager() -> str:
 
 
 # ---------------------------------------------------------------------------
-#  RAINBOW HELPERS
+#  FRAME HELPERS  (borders, lines and the $ prompt are plain white)
 # ---------------------------------------------------------------------------
-RAIN_FREQ = 0.016  # hue step per column
+FRAME = WHITE
 
 
-def rainbow_run(chars: str, start_col: int, phase: float) -> str:
-    out = []
-    for i, ch in enumerate(chars):
-        out.append(hsv((start_col + i) * RAIN_FREQ + phase) + ch)
-    out.append(RESET)
-    return "".join(out)
+def rainbow_run(chars: str, start_col: int = 0, phase: float = 0.0) -> str:
+    return FRAME + chars + RESET
 
 
-def rainbow_char(col: int, ch: str, phase: float) -> str:
-    return hsv(col * RAIN_FREQ + phase) + ch + RESET
+def rainbow_char(col: int, ch: str, phase: float = 0.0) -> str:
+    return FRAME + ch + RESET
 
 
 # ---------------------------------------------------------------------------
 #  ASCII ART
-#  LOADER_ART  -> shown while "loading" (the figlet banner)
 #  MENU_ART    -> shown on the main menu (original big banner, white)
 # ---------------------------------------------------------------------------
-LOADER_ART = [
-    '              _                     __              __    ',
-    '   ____ ___  (_)  ______  ____     / /_____  ____  / /____',
-    '  / __ `__ \\/ / |/_/ __ \\/ __ \\   / __/ __ \\/ __ \\/ / ___/',
-    ' / / / / / / />  </ /_/ / / / /  / /_/ /_/ / /_/ / (__  ) ',
-    '/_/ /_/ /_/_/_/|_|\\____/_/ /_/   \\__/\\____/\\____/_/____/  ',
-]
-
 MENU_ART = [
     '                       .                                                s                                  .. ',
     '                      @88>                                             :8                            x .d88"  ',
@@ -225,84 +269,18 @@ SUBTITLE = "https://github.com/mixonek/mixontool"
 
 
 # ---------------------------------------------------------------------------
-#  BOOT ANIMATION  (reaper intro -> loader art)
+#  BOOT ANIMATION  (fsociety mask intro -> red mixon tools, see fsociety_intro.py)
 # ---------------------------------------------------------------------------
-REAPER_ART = [
-    '                      ⣠⣤  ',
-    '                    ⣠⠞⢿⣧  ',
-    '          ⢀⣴⣶⣶⡀  ⢀⡴⠛⠁ ⠘⣿⡄ ',
-    '         ⢀⣾⣿⣿⣿⣷⣤⡴⠋     ⢿⣇ ',
-    '         ⠺⣿⣿⣿⣿⣿⣿⣿⡆     ⢸⣿ ',
-    '          ⠈⢻⣿⣿⣿⣿⣿⣿     ⠈⣿⡀',
-    '          ⣠⢏⣿⣿⣿⣿⣿⣿      ⣿⡇',
-    '        ⢠⣾⣷⣾⣿⣿⣿⣿⣿⣿⡆     ⢿⡇',
-    '       ⢀⡾⣿⣿⣿⣿⣿⣿⣿⣿⣿⠁     ⢸⡇',
-    '      ⢠⡞⠁⢹⣿⣿⣿⣿⣿⣿⣿⣿⡆     ⢸ ',
-    '     ⣠⠟  ⠈⣿⣿⣿⣿⣿⣿⣿⣿⣷     ⢸ ',
-    '    ⣰⠏    ⢻⣿⣿⣿⣿⣿⣿⣿⣿       ',
-    '   ⣴⠋     ⠈⣿⣿⣿⣿⣿⣿⣿⣿⡆      ',
-    '  ⣼⠃       ⢻⣿⣿⣿⣿⣿⣿⣿⡇      ',
-    '⢀⣼⠃        ⢸⣿⣿⣿⣿⣿⣿⣿⡇      ',
-    '⡾⠁         ⢸⣿⣿⣿⣿⣿⣿⣿⣷      ',
-    '           ⢸⣿⣿⣿⣿⣿⣿⣿⣿      ',
-    '           ⣼⣿⣿⣿⣿⣿⣿⣿⣿⡄     ',
-    '           ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⡀    ',
-    '          ⢀⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣧⡀   ',
-    '          ⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣦⣄ ',
-    '          ⠸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⠛⠃',
-    '            ⠈⠉⠁           ',
-]
-
-
-def reaper_intro(duration: float = 3.0) -> None:
-    """Opening screen: the reaper, white on black, centred, for `duration` seconds."""
-    cols, rows = term_size()
-    art = REAPER_ART
-    w = max(len(l) for l in art)
-    pad = max(0, (cols - w) // 2)
-    base = max(1, (rows - len(art)) // 2 + 1)
+def _play_intro() -> None:
+    try:
+        if str(HERE) not in sys.path:
+            sys.path.insert(0, str(HERE))
+        import fsociety_intro
+    except Exception as exc:               # intro file missing/broken: start without it
+        write_diag_log(f"Intro unavailable: {exc!r}")
+        return
     hide_cursor()
-    sys.stdout.write("\033[2J")
-    start = time.monotonic()
-    reveal = 0.6                              # quick, smooth top-to-bottom reveal
-    for i, line in enumerate(art):
-        row = base + i
-        if row > rows:                        # never draw past a small terminal
-            break
-        sys.stdout.write(f"\033[{row};{pad + 1}H{WHITE}{line.rstrip()}{RESET}")
-        sys.stdout.flush()
-        time.sleep(reveal / len(art))
-    rest = duration - (time.monotonic() - start)
-    if rest > 0:
-        time.sleep(rest)
-    sys.stdout.write("\033[2J\033[H")
-    sys.stdout.flush()
-
-
-def build_banner(duration: float = 2.0) -> None:
-    """Draw the loader art column-by-column on a clean black screen (white)."""
-    cols, rows = term_size()
-    art = LOADER_ART
-    w = max(len(r) for r in art)
-    pad = max(0, (cols - w) // 2)
-    base = max(2, (rows - len(art)) // 2)
-
-    hide_cursor()
-    sys.stdout.write("\033[2J")
-    delay = duration / max(1, w)
-    for c in range(w):
-        out = []
-        for ri, line in enumerate(art):
-            if c < len(line) and line[c] != " ":
-                out.append(f"\033[{base + ri};{pad + 1 + c}H{WHITE}{BOLD}{line[c]}{RESET}")
-        if out:
-            sys.stdout.write("".join(out))
-            sys.stdout.flush()
-        time.sleep(delay)
-    # ensure a crisp solid-white final frame
-    for ri, line in enumerate(art):
-        sys.stdout.write(f"\033[{base + ri};{pad + 1}H{WHITE}{line}{RESET}")
-    sys.stdout.flush()
+    fsociety_intro.play_intro()
 
 
 def boot_animation() -> None:
@@ -313,9 +291,7 @@ def boot_animation() -> None:
     scanner = threading.Thread(target=_background_discovery, args=(5.0,), daemon=True)
     scanner.start()
     clear_screen()
-    reaper_intro(3.0)
-    build_banner(2.0)
-    time.sleep(0.8)      # brief clean hold on the clean banner
+    _play_intro()
     scanner.join(timeout=1.5)
     if not INSTALLED_CACHE:
         refresh_installed()
@@ -911,7 +887,15 @@ class KeyReader:
             end = time.monotonic() + timeout
             while True:
                 if msvcrt.kbhit():
-                    return msvcrt.getwch()
+                    ch = msvcrt.getwch()
+                    if ch in ("\x00", "\xe0"):     # arrows / F-keys / PgUp...: prefix + code
+                        wait = time.monotonic() + 0.05
+                        while not msvcrt.kbhit() and time.monotonic() < wait:
+                            time.sleep(0.001)
+                        if msvcrt.kbhit():
+                            msvcrt.getwch()
+                        continue
+                    return ch
                 if time.monotonic() >= end:
                     return None
                 time.sleep(0.005)
@@ -943,7 +927,7 @@ class KeyReader:
 
 
 # ---------------------------------------------------------------------------
-#  MAIN MENU RENDER  (white ASCII + text, flowing-rainbow borders)
+#  MAIN MENU RENDER  (white ASCII + text, white borders)
 # ---------------------------------------------------------------------------
 MARGIN = 2
 COLW = 28
@@ -978,7 +962,7 @@ def build_menu(phase: float, buffer: str, with_prompt: bool, msg: str = "") -> s
     right_col = bl + 1 + INNER
     indent = " " * bl
 
-    def bar(col):  # single rainbow vertical bar at absolute column
+    def bar(col):  # single white vertical bar at absolute column
         return rainbow_char(col, "│", phase)
 
     lines: list[str] = []
@@ -986,7 +970,8 @@ def build_menu(phase: float, buffer: str, with_prompt: bool, msg: str = "") -> s
     # original big banner, white, centered over the whole block
     for row in MENU_ART:
         pad = max(0, (block_w - len(row)) // 2)
-        lines.append(" " * (outer + pad) + WHITE + row + RESET)
+        room = max(0, cols - 1 - outer - pad)    # cut instead of wrapping into a mess
+        lines.append(" " * (outer + pad) + WHITE + row[:room] + RESET)
     sub_pad = max(0, (block_w - len(SUBTITLE)) // 2)
     lines.append(" " * (outer + sub_pad) + WHITE + SUBTITLE + RESET)
     lines.append("")
@@ -1013,7 +998,7 @@ def build_menu(phase: float, buffer: str, with_prompt: bool, msg: str = "") -> s
         titles += f"{WHITE}{BOLD}  {t}{RESET}" + " " * max(0, COLW - len(t) - 2)
     lines.append(indent + bar(left_col) + titles + bar(right_col))
 
-    # rainbow underline row (flows under the three columns)
+    # underline row under the three columns
     und = ""
     for i in range(3):
         und += "  " + "─" * (COLW - 3) + " "
@@ -1073,15 +1058,20 @@ def main_menu() -> str:
 
     reader.flush()
     buffer, msg = "", ""
-    phase = 0.0
     hide_cursor()
-    sys.stdout.write("\033[2J")
+    drawn = None
     try:
         while True:
-            sys.stdout.write(build_menu(phase, buffer, True, msg))
-            sys.stdout.flush()
-            phase = (phase + 0.015) % 1.0
-            key = reader.get(0.03)
+            # static white UI: redraw only on input, a resize or new tool status
+            size = term_size()
+            state = (buffer, msg, size, frozenset(INSTALLED_CACHE))
+            if state != drawn:
+                if drawn is None or drawn[2] != size:
+                    sys.stdout.write("\033[2J")
+                sys.stdout.write(build_menu(0.0, buffer, True, msg))
+                sys.stdout.flush()
+                drawn = state
+            key = reader.get(0.1)
             while key is not None:               # handle every queued key this frame
                 if key in ("\r", "\n"):
                     if buffer:
@@ -1096,8 +1086,6 @@ def main_menu() -> str:
                     raise KeyboardInterrupt
                 elif key == "\x1b":                # ANSI escape sequence (arrows etc.)
                     reader.skip_escape()
-                elif key in ("\x00", "\xe0"):     # Windows special-key prefix
-                    reader.get(0.01)
                 elif len(buffer) < 3 and (key in "0123456789" or key.lower() in ("i", "d", "q")):
                     buffer, msg = buffer + key.lower(), ""
                 key = reader.get(0)
@@ -1109,6 +1097,13 @@ def main_menu() -> str:
 # ---------------------------------------------------------------------------
 #  INSTALL / DIAGNOSTICS / INFO
 # ---------------------------------------------------------------------------
+def _pause(prompt: str) -> None:
+    try:
+        input(prompt)
+    except EOFError:
+        pass
+
+
 def hr(width: int, phase: float = 0.0) -> str:
     return "  " + rainbow_run("─" * width, 2, phase)
 
@@ -1237,7 +1232,7 @@ def install_selected_tools(targets) -> None:
     print(hr(78))
     print(f"  {GREEN}Succeeded:{RESET} {WHITE}{ok}{RESET}   {RED}Failed/Manual:{RESET} {WHITE}{fail}{RESET}")
     print(hr(78))
-    input(f"  {BLUE}Press ENTER to continue...{RESET}")
+    _pause(f"  {BLUE}Press ENTER to continue...{RESET}")
 
 
 def run_diagnostics_report() -> None:
@@ -1328,12 +1323,16 @@ def install_all_tools() -> None:
     print(hr(78))
     if not missing:
         print(f"\n  {GREEN}[+] All 27 tools already installed!{RESET}\n")
-        input(f"  {BLUE}Press ENTER to return...{RESET}")
+        _pause(f"  {BLUE}Press ENTER to return...{RESET}")
         return
     for code, item, cmd in missing:
         print(f"   {BLUE}|-{RESET} {WHITE}{'[' + str(int(code)) + ']':<5}{RESET}{WHITE}{item['name']:<14}{RESET} {GRAY}({cmd[:46]}){RESET}")
     print()
-    if input(f"  {YELLOW}[?] Install all {len(missing)} missing tools? [y/N]: {RESET}").strip().lower() not in {"y", "yes"}:
+    try:
+        answer = input(f"  {YELLOW}[?] Install all {len(missing)} missing tools? [y/N]: {RESET}")
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() not in {"y", "yes"}:
         print(f"\n  {BLUE_DIM}[!] Cancelled.{RESET}")
         time.sleep(0.6)
         return
@@ -1341,7 +1340,7 @@ def install_all_tools() -> None:
 
 
 def animated_screen(render_fn, valid_keys=None) -> str:
-    """Show a single-choice screen whose rainbow keeps flowing.
+    """Show a single-choice screen (redrawn when the terminal is resized).
 
     render_fn(phase) -> full frame string (home-anchored, clears to end).
     Returns the pressed key (lowercased), or "" for Enter. Falls back to a
@@ -1356,15 +1355,16 @@ def animated_screen(render_fn, valid_keys=None) -> str:
         except EOFError:
             return ""
     reader.flush()
-    phase = 0.0
     hide_cursor()
-    sys.stdout.write("\033[2J")
+    drawn = None
     try:
         while True:
-            sys.stdout.write(render_fn(phase))
-            sys.stdout.flush()
-            phase = (phase + 0.015) % 1.0
-            k = reader.get(0.04)
+            size = term_size()
+            if size != drawn:                    # static white UI: redraw on resize only
+                sys.stdout.write("\033[2J" + render_fn(0.0))
+                sys.stdout.flush()
+                drawn = size
+            k = reader.get(0.1)
             if k is None:
                 continue
             if k in ("\r", "\n"):
@@ -1384,7 +1384,7 @@ def animated_screen(render_fn, valid_keys=None) -> str:
 
 
 def _panel_lines(title: str, rows: list[str], footer: list[str], phase: float, width: int = 66) -> list[str]:
-    """Rainbow-bordered panel as a list of lines (white text, flowing border)."""
+    """White-bordered panel as a list of lines."""
     lb = rainbow_char(2, "│", phase)
     rb = rainbow_char(3 + width, "│", phase)
 
@@ -1469,6 +1469,7 @@ def _on_normal_terminal(fn, *a, **k):
             saved = termios.tcgetattr(sys.stdin.fileno())
         except Exception:
             saved = None
+    saved_nt = _console_input_mode()
     leave_alt_screen()
     show_cursor()
     sys.stdout.write(CLEAN_PAGE)
@@ -1482,6 +1483,9 @@ def _on_normal_terminal(fn, *a, **k):
                 termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, saved)
             except Exception:
                 pass
+        if saved_nt is not None:           # Windows: same for the console modes
+            _console_input_mode(saved_nt)
+        _enable_vt()                       # a tool may have switched ANSI colours off
         sys.stdout.write(RESET + "\033[r\033[?25h" + CLEAN_PAGE)
         sys.stdout.flush()
         enter_alt_screen()
@@ -1518,7 +1522,7 @@ def _run_installed_tool(code: str, item: dict, path: str) -> None:
         parsed = _split_args(raw) if raw else []
     except ValueError as exc:
         print(f"\n  {RED}[!] Argument error: {exc}{RESET}")
-        input(f"  {GRAY}Press Enter to return...{RESET}")
+        _pause(f"  {GRAY}Press Enter to return...{RESET}")
         return
     cmd = [path] + parsed
     if item.get("root") and not _IS_NT and os.geteuid() != 0 and shutil.which("sudo"):

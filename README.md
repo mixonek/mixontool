@@ -18,7 +18,7 @@ Built with **Python**.
   - **Web & Password** — SQLmap, Nikto, Gobuster, Burp Suite, Hydra, John, Hashcat, Aircrack-ng, NetExec
   - **Exploit & System** — Metasploit, SET, TheFatRat, Radare2, Binwalk, journalctl, systemctl, ss, ip
 - **Live diagnostics** — detects what's installed, shows versions, and installs/updates missing tools with the right package manager (apt / dnf / pacman / pipx / pip).
-- **Animated rainbow TUI** — white ASCII art, flowing-rainbow borders, reaper intro on launch, truecolor.
+- **Clean white TUI** — white ASCII art and borders, fsociety-style mask intro on launch, truecolor.
 - **Fullscreen on launch** and cross-platform (Linux / Windows / macOS).
 
 ### Boot animation
@@ -85,6 +85,7 @@ Installing uses your package manager and asks for `sudo` when needed.
 ```
 mixontool/
 ├── mixontool.py        # main launcher (Python TUI)
+├── fsociety_intro.py   # launch intro (also runs on its own)
 ├── launch.bat           # Windows launcher
 ├── launch.sh            # Linux / macOS launcher
 ├── assets/              # screenshots for this README
