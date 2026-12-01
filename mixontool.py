@@ -64,6 +64,7 @@ if os.name == "nt":
         except AttributeError:
             pass
 
+REPO_URL = "https://github.com/mixonek/mixontool"
 HERE = Path(__file__).resolve().parent
 # All files MIXONTOOL generates (logs, tool output files)
 # go into this folder so the repo root stays clean.
@@ -266,7 +267,7 @@ MENU_ART = [
     '                       ""                                                                               "%    ',
 ]
 
-SUBTITLE = "https://github.com/mixonek/mixontool"
+SUBTITLE = REPO_URL
 
 
 # ---------------------------------------------------------------------------
@@ -1737,13 +1738,29 @@ def _split_args(raw: str) -> list[str]:
     return out
 
 
+def _repo_line() -> None:
+    """The one line shown above every tool: a link to the MIXONTOOL repo."""
+    sys.stdout.write(f"{WHITE}{REPO_URL}{RESET}\n")
+    sys.stdout.flush()
+
+
+def _tool_argv(item: dict, path: str, args: list[str]) -> tuple[list[str], str | None]:
+    """Command line exactly as if the tool was typed by hand in a terminal.
+
+    The tool sees its plain name as argv[0] (so its own usage / banner text
+    is unchanged), while the binary that runs is the full path that was found.
+    """
+    if item.get("root") and not _IS_NT and os.geteuid() != 0 and shutil.which("sudo"):
+        return ["sudo", path] + args, None
+    if _IS_NT:
+        return [path] + args, None
+    return [os.path.basename(path)] + args, path
+
+
 def _run_installed_tool(code: str, item: dict, path: str) -> None:
-    line = hr(70)
+    _repo_line()
     print()
-    print(f"  {WHITE}{BOLD}[{int(code)}] {item['label']}{RESET}  {GRAY}{item['desc']}{RESET}")
-    print(line)
-    print(f"  {GRAY}example:{RESET} {WHITE}{item['bins'][0]} {item['example']}{RESET}".rstrip())
-    print()
+    print(f"  {WHITE}{BOLD}[{int(code)}] {item['label']}{RESET}")
     while True:
         try:
             raw = input(f"  {WHITE}Arguments{RESET} {GRAY}(Enter = none, x = cancel):{RESET} ").strip()
@@ -1756,21 +1773,17 @@ def _run_installed_tool(code: str, item: dict, path: str) -> None:
             break
         except ValueError as exc:
             print(f"  {RED}[!] Argument error: {exc}{RESET}")
-    cmd = [path] + parsed
-    if item.get("root") and not _IS_NT and os.geteuid() != 0 and shutil.which("sudo"):
-        cmd = ["sudo"] + cmd
-    # fresh page for the tool itself: header, then only the tool's own output
+    cmd, executable = _tool_argv(item, path, parsed)
+    # fresh page: the repo link on top, then only the tool's own output
     sys.stdout.write(CLEAN_PAGE)
-    print(f"  {WHITE}{BOLD}[{int(code)}] {item['label']}{RESET}   {GRAY}$ {' '.join([item['bins'][0]] + parsed)}{RESET}")
-    print(line)
-    print()
-    sys.stdout.flush()
+    _repo_line()
     started = time.monotonic()
     status = ""
     cwd = str(FILES_DIR) if FILES_DIR.is_dir() else None   # result files land in mixontoolfiles/
     try:
+        # inherited terminal (no pipes): the tool draws its own banner, colours and prompt;
         # Ctrl+C goes to the tool only (e.g. aborts a msfconsole module), not to MIXONTOOL
-        rc = _run_foreground(cmd, cwd=cwd)
+        rc = _run_foreground(cmd, cwd=cwd, executable=executable)
         status = "stopped (Ctrl+C)" if _was_interrupted(rc) else f"exit code {rc}"
         write_diag_log(f"Tool [{code}] {item['name']} exit={rc}")
     except KeyboardInterrupt:
@@ -1779,7 +1792,7 @@ def _run_installed_tool(code: str, item: dict, path: str) -> None:
         status = f"error: {exc}"
     took = time.monotonic() - started
     print()
-    print(line)
+    print(hr(70))
     print(f"  {WHITE}{item['label']} finished{RESET} {GRAY}- {status}, {took:.1f}s{RESET}")
     try:
         input(f"  {GRAY}Press Enter to return to MIXONTOOL...{RESET}")
@@ -1851,7 +1864,7 @@ def main() -> None:
         show_cursor()
         leave_alt_screen()
         sys.stdout.write(RESET + CLEAN_PAGE)   # leave a clean terminal behind
-        print(f"  {WHITE}mixontool{RESET}  {GRAY}https://github.com/mixonek/mixontool{RESET}")
+        print(f"  {WHITE}mixontool{RESET}  {GRAY}{REPO_URL}{RESET}")
 
 
 if __name__ == "__main__":
