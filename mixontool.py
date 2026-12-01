@@ -13,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import sysconfig
 import threading
 import time
 from collections import deque
@@ -472,7 +473,7 @@ def _play_intro() -> None:
         raise
     except Exception as exc:               # never let the intro block the start
         write_diag_log(f"Intro error: {exc!r}")
-        sys.stdout.write(RESET + "[2J[H")
+        sys.stdout.write(RESET + "\033[2J\033[H")
         sys.stdout.flush()
 
 
@@ -536,6 +537,7 @@ def _common_bin_dirs() -> list[Path]:
             dirs.append(Path(la) / "Programs")
         dirs.append(Path.home() / "scoop" / "shims")
         dirs.append(Path(r"C:\ProgramData\chocolatey\bin"))
+        dirs.append(Path(os.environ.get("SystemDrive", "C:") + "\\") / "metasploit-framework" / "bin")
     else:
         dirs += [Path(p) for p in (
             "/usr/bin", "/usr/local/bin", "/bin", "/sbin", "/usr/sbin",
@@ -544,6 +546,14 @@ def _common_bin_dirs() -> list[Path]:
             dirs.append(home / ".local" / "bin")
             dirs.append(home / "go" / "bin")
             dirs.append(home / ".cargo" / "bin")
+    # where pip / pipx put console scripts (sherlock, sqlmap, theHarvester, netexec)
+    for scheme in (None, f"{os.name}_user"):
+        try:
+            p = sysconfig.get_path("scripts", scheme) if scheme else sysconfig.get_path("scripts")
+        except (KeyError, ValueError):
+            p = None
+        if p and Path(p) not in dirs:
+            dirs.append(Path(p))
     return dirs
 
 
@@ -687,11 +697,13 @@ def find_binary(candidates: list[str], deep: bool = False) -> str | None:
         if found:
             return found
     # 2) common install locations
+    exts = (".exe", ".bat", ".cmd") if _IS_NT else ("",)
     for d in _common_bin_dirs():
         for name in candidates:
-            cand = d / f"{name}{_EXE}"
-            if _is_exec_file(cand):
-                return str(cand)
+            for ext in exts:
+                cand = d / f"{name}{ext}"
+                if _is_exec_file(cand):
+                    return str(cand)
     # 3) paths found by an earlier disk scan
     known = _known_paths()
     for name in candidates:
@@ -1103,8 +1115,8 @@ class KeyReader:
             data = os.read(self.fd, 1024)
         except OSError:
             return None
-        if not data:
-            return None
+        if not data:                        # terminal closed: report it as Ctrl+D
+            return "\x04"
         self.pending.extend(self.decoder.decode(data))
         return self.pending.popleft() if self.pending else None
 
@@ -1277,6 +1289,8 @@ def main_menu() -> str:
                     buffer, msg = buffer[:-1], ""
                 elif key == "\x03":
                     raise KeyboardInterrupt
+                elif key == "\x04":
+                    raise EOFError
                 elif key == "\x1b":                # ANSI escape sequence (arrows etc.)
                     reader.skip_escape()
                 elif len(buffer) < 3 and (key in "0123456789" or key.lower() in ("i", "d", "q")):
@@ -1648,6 +1662,46 @@ def _read_choice(valid_keys: set) -> str:
 CLEAN_PAGE = "\033[H\033[2J\033[3J"   # cursor home + clear screen + clear scrollback
 
 
+# modes a crashed or careless tool can leave switched on
+TERM_SANE = ("\033[0m"              # colours / attributes
+             "\033[?1049l"          # leave a tool's alternate screen
+             "\033[r"               # scroll region
+             "\033[?25h"            # cursor visible
+             "\033[?7h"             # line wrap
+             "\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?1015l"   # mouse tracking
+             "\033[?2004l"          # bracketed paste
+             "\033[?1l\033>"        # normal cursor keys / keypad
+             "\033(B")              # ASCII character set
+
+
+def _save_terminal():
+    """Snapshot of the terminal settings, restored by _restore_terminal()."""
+    saved = None
+    if not _IS_NT and sys.stdin.isatty():
+        try:
+            import termios
+            saved = termios.tcgetattr(sys.stdin.fileno())
+        except Exception:
+            saved = None
+    return saved, _console_input_mode()
+
+
+def _restore_terminal(state) -> None:
+    """Undo whatever a tool changed: echo / raw mode, console modes, ANSI state."""
+    saved, saved_nt = state
+    if saved is not None:
+        try:
+            import termios
+            termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, saved)
+        except Exception:
+            pass
+    if saved_nt is not None:
+        _console_input_mode(saved_nt)
+    _enable_vt()                           # a tool may have switched ANSI colours off
+    sys.stdout.write(TERM_SANE)
+    sys.stdout.flush()
+
+
 def _on_normal_terminal(fn, *a, **k):
     """Run fn on the real terminal on a completely clean page.
 
@@ -1655,14 +1709,7 @@ def _on_normal_terminal(fn, *a, **k):
     old commands or text are visible. After: wipe again, so tool output never
     lingers behind the menu or after MIXONTOOL exits.
     """
-    saved = None
-    if os.name != "nt" and sys.stdin.isatty():
-        try:
-            import termios
-            saved = termios.tcgetattr(sys.stdin.fileno())
-        except Exception:
-            saved = None
-    saved_nt = _console_input_mode()
+    state = _save_terminal()
     leave_alt_screen()
     show_cursor()
     sys.stdout.write(CLEAN_PAGE)
@@ -1670,16 +1717,8 @@ def _on_normal_terminal(fn, *a, **k):
     try:
         return fn(*a, **k)
     finally:
-        if saved is not None:              # undo anything a tool changed (echo, raw mode...)
-            try:
-                import termios
-                termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, saved)
-            except Exception:
-                pass
-        if saved_nt is not None:           # Windows: same for the console modes
-            _console_input_mode(saved_nt)
-        _enable_vt()                       # a tool may have switched ANSI colours off
-        sys.stdout.write(RESET + "\033[r\033[?25h" + CLEAN_PAGE)
+        _restore_terminal(state)
+        sys.stdout.write(CLEAN_PAGE)
         sys.stdout.flush()
         enter_alt_screen()
         hide_cursor()
@@ -1705,18 +1744,18 @@ def _run_installed_tool(code: str, item: dict, path: str) -> None:
     print(line)
     print(f"  {GRAY}example:{RESET} {WHITE}{item['bins'][0]} {item['example']}{RESET}".rstrip())
     print()
-    try:
-        raw = input(f"  {WHITE}Arguments{RESET} {GRAY}(Enter = none, x = cancel):{RESET} ").strip()
-    except (EOFError, KeyboardInterrupt):
-        return
-    if raw.lower() == "x":
-        return
-    try:
-        parsed = _split_args(raw) if raw else []
-    except ValueError as exc:
-        print(f"\n  {RED}[!] Argument error: {exc}{RESET}")
-        _pause(f"  {GRAY}Press Enter to return...{RESET}")
-        return
+    while True:
+        try:
+            raw = input(f"  {WHITE}Arguments{RESET} {GRAY}(Enter = none, x = cancel):{RESET} ").strip()
+        except (EOFError, KeyboardInterrupt):
+            return
+        if raw.lower() == "x":
+            return
+        try:
+            parsed = _split_args(raw) if raw else []
+            break
+        except ValueError as exc:
+            print(f"  {RED}[!] Argument error: {exc}{RESET}")
     cmd = [path] + parsed
     if item.get("root") and not _IS_NT and os.geteuid() != 0 and shutil.which("sudo"):
         cmd = ["sudo"] + cmd
@@ -1816,4 +1855,8 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (KeyboardInterrupt, EOFError):
+        sys.stdout.write(TERM_SANE + "\n")
+        sys.stdout.flush()
