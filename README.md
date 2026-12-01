@@ -85,7 +85,6 @@ Installing uses your package manager and asks for `sudo` when needed.
 ```
 mixontool/
 ├── mixontool.py        # main launcher (Python TUI)
-├── fsociety_intro.py   # launch intro (also runs on its own)
 ├── launch.bat           # Windows launcher
 ├── launch.sh            # Linux / macOS launcher
 ├── assets/              # screenshots for this README
