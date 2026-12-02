@@ -979,6 +979,12 @@ def _capture(argv: list[str], timeout: float) -> tuple[int, str]:
 
 
 def probe_tool(code: str, item: dict, deep: bool = False, path: str | None = None) -> dict:
+    """Find a tool and check that it really runs.
+
+    "working" is True (it answered its version/help call), False (missing or
+    broken) or None (found but not verified: GUI/slow tools are not launched,
+    or the check timed out).
+    """
     path = path or find_binary(item["bins"], deep=deep)
     hint = install_hint(item)
     base = {"code": code, "name": item["name"], "label": item["label"], "hint": hint, "path": path}
@@ -986,11 +992,11 @@ def probe_tool(code: str, item: dict, deep: bool = False, path: str | None = Non
         return {**base, "installed": False, "working": False, "version": "not installed"}
     ver_args = item.get("ver_args", ["--version"])
     if ver_args is None:                      # GUI / interactive / slow tool: don't launch it
-        return {**base, "installed": True, "working": True, "version": "installed"}
+        return {**base, "installed": True, "working": None, "version": "installed (not launched)"}
     try:
         rc, combined = _capture([path] + list(ver_args), timeout=4.0)
     except subprocess.TimeoutExpired:
-        return {**base, "installed": True, "working": True, "version": "present (timeout on check)"}
+        return {**base, "installed": True, "working": None, "version": "present (timeout on check)"}
     except (OSError, ValueError) as exc:
         return {**base, "installed": True, "working": False, "version": f"os_error: {exc}"}
     broken = rc in (126, 127) or rc < 0 or bool(_BROKEN_RE.search(combined))
@@ -1561,6 +1567,8 @@ def run_diagnostics_report() -> None:
             results.append(info)
             if info["installed"] and info["working"]:
                 badge, vcol = f"{GREEN}OK     {RESET}", WHITE
+            elif info["installed"] and info["working"] is None:
+                badge, vcol = f"{BLUE}FOUND  {RESET}", GRAY     # present, not verified
             elif info["installed"]:
                 badge, vcol = f"{YELLOW}WARN   {RESET}", YELLOW
                 actionable.append((code, TOOLS_27[code], info["hint"]))
@@ -1570,14 +1578,19 @@ def run_diagnostics_report() -> None:
             print(f"  {WHITE}{'[' + str(int(code)) + ']':<5}{RESET}{WHITE}{info['name']:<15}{RESET} {badge}  {vcol}{info['version']:<46}{RESET}")
         okc = sum(1 for r in results if r["installed"] and r["working"])
         miss = sum(1 for r in results if not r["installed"])
-        warn = sum(1 for r in results if r["installed"] and not r["working"])
-        write_diag_log(f"Diagnostics ok={okc}/{len(TOOLS_27)} missing={miss} warn={warn}")
+        warn = sum(1 for r in results if r["installed"] and r["working"] is False)
+        unchecked = sum(1 for r in results if r["installed"] and r["working"] is None)
+        write_diag_log(f"Diagnostics ok={okc}/{len(TOOLS_27)} missing={miss} warn={warn} unchecked={unchecked}")
         print(hr(88))
         print(f"  {GREEN}Working:{RESET} {WHITE}{okc}/{len(TOOLS_27)}{RESET}   "
-              f"{RED}Missing:{RESET} {WHITE}{miss}{RESET}   {YELLOW}Warn:{RESET} {WHITE}{warn}{RESET}")
+              f"{RED}Missing:{RESET} {WHITE}{miss}{RESET}   {YELLOW}Warn:{RESET} {WHITE}{warn}{RESET}   "
+              f"{BLUE}Found, not checked:{RESET} {WHITE}{unchecked}{RESET}")
         print(hr(88))
         if not actionable:
-            print(f"  {GREEN}[+] Everything installed and working!{RESET}")
+            if unchecked:
+                print(f"  {GREEN}[+] Everything installed{RESET} {GRAY}({unchecked} found but not checked){RESET}")
+            else:
+                print(f"  {GREEN}[+] Everything installed and working!{RESET}")
             print()
             wait_for_quit()
             return
@@ -1829,7 +1842,13 @@ def run_tool_launcher(code: str) -> None:
     print(f"  {WHITE}Description:{RESET} {WHITE}{item['desc']}{RESET}")
     print(f"  {WHITE}Binaries:{RESET}    {BLUE}{', '.join(item['bins'])}{RESET}")
     if path:
-        print(f"  {WHITE}Status:{RESET}      {GREEN}INSTALLED{RESET} {GRAY}({path}){RESET}")
+        if info["working"] is False:
+            state = f"{YELLOW}INSTALLED, NOT WORKING{RESET}"
+        elif info["working"] is None:
+            state = f"{GREEN}INSTALLED{RESET} {GRAY}(not checked){RESET}"
+        else:
+            state = f"{GREEN}INSTALLED{RESET}"
+        print(f"  {WHITE}Status:{RESET}      {state} {GRAY}({path}){RESET}")
         print(f"  {WHITE}Version:{RESET}     {BLUE}{info['version']}{RESET}")
         print()
         print(f"  {WHITE}Run? [R]     Reinstall? [I]     Main menu [quit]{RESET}")
