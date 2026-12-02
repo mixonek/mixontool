@@ -39,7 +39,15 @@ cd mixontool
 bash launch.sh
 ```
 
-**Windows (cmd or PowerShell)**
+**Windows: ready-made `mixontool.exe`**
+
+Download `mixontool.exe` from the
+[Releases page](https://github.com/mixonek/mixontool/releases) and
+double-click it. No Python needed. The `mixontoolfiles/` folder (log,
+remembered tool paths) is created next to the exe. The exe is not signed, so
+Windows SmartScreen may ask once: **More info → Run anyway**.
+
+**Windows from source (cmd or PowerShell)**
 
 ```bat
 git clone https://github.com/mixonek/mixontool.git
@@ -223,7 +231,7 @@ Set `MIXONTOOL_DEBUG=1` to also log debug details (for bug reports).
 mixontool/
 ├── mixontool.py        # entry point: python mixontool.py
 ├── launch.sh           # Linux / macOS launcher
-├── launch.bat          # Windows launcher
+├── launch.bat          # Windows launcher (or use mixontool.exe from Releases)
 ├── mixon/              # the program
 │   ├── app.py          # start-up and main loop
 │   ├── screens.py      # main menu, tool screen, diagnostics, info
@@ -239,6 +247,7 @@ mixontool/
 │   ├── log.py          # log file
 │   └── config.py       # paths and constants
 ├── tests/              # pytest suite
+├── .github/workflows/  # Windows tests + mixontool.exe build
 ├── assets/             # README images
 └── mixontoolfiles/     # runtime files (created on first run)
 ```
@@ -256,7 +265,18 @@ python -m mypy mixon      # type checks
 ```
 
 The program has no runtime dependencies (`requirements.txt` is empty on
-purpose). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+purpose).
+
+`mixontool.exe` is built by GitHub Actions on Windows
+(`.github/workflows/build-exe.yml`): every push to `main` and every pull
+request runs the tests on Windows and builds the exe (download it from the
+run's *Artifacts*); pushing a tag such as `v2.0.0` also publishes it on the
+Releases page. To build it yourself on Windows:
+
+```bat
+pip install pyinstaller
+pyinstaller --onefile --console --name mixontool mixontool.py
+``` Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
