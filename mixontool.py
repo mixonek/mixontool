@@ -1513,7 +1513,8 @@ def install_selected_tools(targets) -> None:
     print()
     ok = fail = 0
     try:
-        if mgr == "apt":
+        uses_apt = any("apt" in argv[:2] for _, _, cmd in targets for argv in _install_steps(cmd))
+        if mgr == "apt" and uses_apt:
             print(f"  {BLUE}[*] Refreshing APT index...{RESET}")
             try:
                 if _was_interrupted(_run_foreground(_resolve_step(["sudo", "apt", "update"]))):
