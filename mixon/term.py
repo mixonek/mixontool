@@ -256,7 +256,10 @@ T = TypeVar("T")
 
 TERM_SANE = (
     "\033[0m"  # colours / attributes
-    "\033[r"  # scroll region
+    # reset the scroll region; ESC[r also moves the cursor to the top of the
+    # window in every real terminal, so the position is saved (ESC 7) and put
+    # back (ESC 8) -- without that the quit bar overwrote the tool's output
+    "\0337\033[r\0338"
     "\033[?25h"  # cursor visible
     "\033[?7h"  # line wrap
     "\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?1015l"  # mouse tracking
