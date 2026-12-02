@@ -1466,13 +1466,20 @@ def _run_install_single(code, item, cmd, mgr) -> bool:
             if rc == 0:
                 break
         info = probe_tool(code, item)
-        if info["installed"] and info["working"]:
+        if rc == 0 and info["installed"] and info["working"] is not False:
             print(f"  {GREEN}[+] {item['name']} ready ({info['version']}).{RESET}")
             write_diag_log(f"Install [{code}] {item['name']} SUCCESS")
             return True
+        if rc == 0 and info["installed"]:
+            # installed, but it does not run (missing library, broken interpreter...)
+            print(f"  {YELLOW}[~] {item['name']} installed but not working ({info['version']}).{RESET}")
+            write_diag_log(f"Install [{code}] {item['name']} installed, not working: {info['version']}")
+            return False
         if info["installed"]:
-            print(f"  {YELLOW}[~] {item['name']} installed (exit={rc}).{RESET}")
-            return True
+            # the command failed; what is found is the copy that was already there
+            print(f"  {RED}[-] {item['name']} install failed (exit={rc}); the existing copy was kept.{RESET}")
+            write_diag_log(f"Install [{code}] {item['name']} FAILED exit={rc}, existing copy kept")
+            return False
         if last_exc is not None:
             print(f"  {RED}[-] OS error installing {item['name']}: {last_exc}{RESET}")
             write_diag_log(f"Install [{code}] {item['name']} FAILED os_error={last_exc}")
