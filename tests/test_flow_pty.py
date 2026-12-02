@@ -120,11 +120,15 @@ def test_run_quit_and_exit(app):
     assert b"\x1b[1;31mFAKE-NMAP BANNER" in tool_page  # the tool's own colours, unchanged
     assert b"example" not in plain
     assert b"Arguments" not in plain
+    # pinned header: link on row 1, quit bar on row 2, line on row 3, the tool scrolls from row 4
+    assert b"\x1b[1;1H\x1b[2K" in tool_page and b"\x1b[2;1H\x1b[2K" in tool_page
+    assert b"\x1b[4;50r\x1b[4;1H" in tool_page
 
     tool_end = len(app.out)
     app.send(b"hi\r")
     app.wait_for(b"type quit to return to the menu", after=tool_end)
     app.wait_for(b"nmap \xc2\xb7 exit 0", after=tool_end)
+    assert b"\x1b[2;1H" in app.out[tool_end:]  # the quit input is on the header row
     # regression: nothing between the tool and the bar may move the cursor back up
     after_tool = app.out[tool_end:]
     assert b"\x1b[?1049l" not in after_tool

@@ -88,24 +88,34 @@ Type `r` + Enter to run, `i` + Enter to install / reinstall, `quit` to go back.
 ### Running a tool
 
 1. `r` starts the tool at once, with no arguments, exactly as if you typed
-   its name in a terminal. The screen and the scrollback are cleared, the
-   first line is the repo link, and below it the real tool shows whatever it
-   shows on its own: its banner, help, menu or console prompt, with its own
-   colours. The output is not captured or changed.
-   Tools with their own console (Metasploit, Recon-ng, SET, radare2, ...) keep
-   running and you type their commands in them; command-line tools such as
-   Nmap print their banner and help and then end.
+   its name in a terminal. The screen and the scrollback are cleared and the
+   top of the window shows a fixed header:
+
+   ```
+   https://github.com/mixonek/mixontool
+     type quit to return to the menu ›                    nmap · running
+     ──────────────────────────────────────────────────────────────────
+   Nmap 7.94 ( https://nmap.org )          <- the tool, scrolling below the header
+   ...
+   ```
+
+   Below it the real tool shows whatever it shows on its own: its banner,
+   help, menu or console prompt, with its own colours. The output is not
+   captured or changed. Tools with their own console (Metasploit, Recon-ng,
+   SET, radare2, ...) keep running and you type their commands in them;
+   command-line tools such as Nmap print their banner and help and then end.
 2. `Ctrl+C` goes to the tool only (in `msfconsole` it stops the running
    module, `nmap` stops the scan); MIXONTOOL keeps running.
-3. When the tool ends, a line and a bar appear under its output:
+3. When the tool ends, the header shows its exit code (`nmap · exit 255`) and
+   the cursor waits on the quit bar. Type `quit` (any letter case) to go back
+   to a clean main menu. Anything else is ignored. `Ctrl+C` or `Ctrl+D` also
+   go back.
 
-   ```
-   ──────────────────────────────────────────────────────────────────────
-     type quit to return to the menu ›                       nmap · exit 0
-   ```
-
-   Type `quit` (any letter case) to go back to a clean main menu. Anything
-   else is ignored. `Ctrl+C` or `Ctrl+D` also go back.
+Because the header stays on top, output that scrolls past the window cannot
+be scrolled back to (the terminal does not keep lines scrolled under a fixed
+header). Tools that clear the whole screen (for example SET) cover the header
+while they run; it is drawn again when they end. In a very small window the
+header is not pinned and the quit bar appears under the output instead.
 
 Tools run in the `mixontoolfiles/` folder, so files they save (for example
 `nmap -oN scan.txt`) land there.
