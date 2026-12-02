@@ -27,17 +27,17 @@ def test_install_steps_split_without_a_shell():
 
 def test_failed_command_with_old_copy_is_not_success(monkeypatch, quiet):
     _run(monkeypatch, [100], {"installed": True, "working": True, "version": "7.94"})
-    assert installer.run_install_single("05", TOOLS_27["05"], "apt install -y nmap", "apt") is False
+    assert installer.run_install_single("05", TOOLS_27["05"], "pipx install nmap-example", "pipx") is False
 
 
 def test_installed_but_broken_is_not_success(monkeypatch, quiet):
     _run(monkeypatch, [0], {"installed": True, "working": False, "version": "err(exit=127)"})
-    assert installer.run_install_single("05", TOOLS_27["05"], "apt install -y nmap", "apt") is False
+    assert installer.run_install_single("05", TOOLS_27["05"], "pipx install nmap-example", "pipx") is False
 
 
 def test_success_needs_exit_0_and_a_working_tool(monkeypatch, quiet):
     _run(monkeypatch, [0], {"installed": True, "working": True, "version": "7.94"})
-    assert installer.run_install_single("05", TOOLS_27["05"], "apt install -y nmap", "apt") is True
+    assert installer.run_install_single("05", TOOLS_27["05"], "pipx install nmap-example", "pipx") is True
 
 
 def test_fallback_chain_stops_at_first_success(monkeypatch, quiet):

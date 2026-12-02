@@ -95,3 +95,14 @@ def test_windows_exit_code_is_signed(monkeypatch):
     monkeypatch.setattr(process.sys, "platform", "win32")
     assert process.exit_code(4294967295) == -1
     assert process.exit_code(0) == 0
+
+
+def test_files_live_next_to_the_exe_when_built(monkeypatch, tmp_path):
+    from mixon import config
+
+    exe = tmp_path / "MIXONTOOL" / "mixontool.exe"
+    exe.parent.mkdir()
+    exe.write_bytes(b"")
+    monkeypatch.setattr(config.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(config.sys, "executable", str(exe))
+    assert config._root() == exe.parent

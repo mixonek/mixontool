@@ -7,6 +7,11 @@ __pycache__/
 *.pyc
 *.pyo
 
+# Build output (PyInstaller)
+build/
+dist/
+*.spec
+
 # Secrets / local environments / archives
 .env
 .env.*
