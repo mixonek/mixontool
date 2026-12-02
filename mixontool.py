@@ -1301,12 +1301,13 @@ def main_menu() -> str:
 # ---------------------------------------------------------------------------
 #  INSTALL / DIAGNOSTICS / INFO
 # ---------------------------------------------------------------------------
-def command_line(prompt: str, accept=None) -> str:
+def command_line(prompt: str, accept=None, right: str = "") -> str:
     """One-line prompt that waits for `quit` (or a command `accept` allows).
 
     `quit` is matched case-insensitively with surrounding spaces ignored.
     Anything else is silently wiped from the line and the prompt keeps
-    waiting. Ctrl+C, Ctrl+D and EOF count as `quit`.
+    waiting. Ctrl+C, Ctrl+D and EOF count as `quit`. `right` is an optional
+    status text pinned to the right end of the same line.
     Returns "quit" or the accepted command (stripped, lowercase).
     """
     def ok(v: str) -> bool:
@@ -1325,8 +1326,18 @@ def command_line(prompt: str, accept=None) -> str:
     show_cursor()
     buf = ""
 
+    def room() -> int:
+        cols = term_size()[0]
+        r = vis_len(right) + 3 if right and vis_len(prompt) + vis_len(right) + 8 < cols else 0
+        return cols - r - vis_len(prompt) - 2
+
     def draw() -> None:
-        sys.stdout.write("\r\033[2K" + prompt + WHITE + buf + RESET)
+        out = "\r\033[2K" + prompt + WHITE + buf + RESET
+        cols = term_size()[0]
+        if right and vis_len(prompt) + vis_len(right) + 8 < cols:
+            # status at the right edge, then the cursor back behind the typed text
+            out += f"\033[{cols - vis_len(right) - 1}G{right}{RESET}\033[{vis_len(prompt) + len(buf) + 1}G"
+        sys.stdout.write(out)
         sys.stdout.flush()
 
     draw()
@@ -1351,7 +1362,7 @@ def command_line(prompt: str, accept=None) -> str:
                 buf = buf[:-1]
             elif k == "\x15":              # Ctrl+U: clear the line
                 buf = ""
-            elif k.isprintable() and vis_len(prompt) + len(buf) + 2 < term_size()[0]:
+            elif k.isprintable() and len(buf) < room():
                 buf += k                   # never wraps, so the line can always be wiped
             else:
                 continue
@@ -1362,9 +1373,18 @@ def command_line(prompt: str, accept=None) -> str:
         reader.stop()
 
 
-def wait_for_quit(hint: str = "type quit to return to the menu") -> None:
-    """Block until the user types `quit` (Ctrl+C / EOF also leave)."""
-    command_line(f"  {GRAY}{hint}:{RESET} ")
+def wait_for_quit(hint: str = "type quit to return to the menu", status: str = "",
+                  rule: bool = True) -> None:
+    """Block until the user types `quit` (Ctrl+C / EOF also leave).
+
+    Shown as a white separator line followed by one bar: the hint and the
+    input on the left, an optional status (e.g. "nmap · exit 0") on the right.
+    """
+    if rule:
+        width = max(10, term_size()[0] - 4)      # ends exactly under the status text
+        sys.stdout.write(f"\n  {frame_text('─' * width)}\n")
+    right = f"{GRAY}{status}{RESET}" if status else ""
+    command_line(f"  {GRAY}{hint}{RESET} {WHITE}›{RESET} ", right=right)
 
 
 def hr(width: int) -> str:
@@ -1495,7 +1515,7 @@ def install_selected_tools(targets) -> None:
     print(hr(78))
     print(f"  {GREEN}Succeeded:{RESET} {WHITE}{ok}{RESET}   {RED}Failed/Manual:{RESET} {WHITE}{fail}{RESET}")
     print(hr(78))
-    wait_for_quit("type quit to continue")
+    wait_for_quit("type quit to continue", rule=False)
 
 
 def run_diagnostics_report() -> None:
@@ -1763,20 +1783,19 @@ def _tool_session(code: str, item: dict, path: str | None) -> None:
             # inherited terminal (no pipes): the tool draws its own banner, colours and prompt;
             # Ctrl+C goes to the tool only (e.g. aborts a msfconsole module), not to MIXONTOOL
             rc = _run_foreground(cmd, cwd=cwd, executable=executable)
-            status = "stopped (Ctrl+C)" if _was_interrupted(rc) else f"exit={rc}"
+            status = "stopped (Ctrl+C)" if _was_interrupted(rc) else f"exit {rc}"
         except OSError as exc:             # removed / not executable any more
             status, missing = f"error: {exc}", True
         write_diag_log(f"Tool [{code}] {item['name']} {status}")
         _restore_terminal(state)           # the tool may have left the terminal broken
-        sys.stdout.write("\n")
     else:
         _repo_line()
         missing = True
     if missing:
         print()
         print(f"  {RED}[!] {item['label']} is not installed.{RESET} {GRAY}{install_hint(item)}{RESET}")
-        print()
-    wait_for_quit()
+        status = "not installed"
+    wait_for_quit(status=f"{item['name']} · {status}")
 
 
 def run_tool(code: str, item: dict, path: str | None) -> None:
