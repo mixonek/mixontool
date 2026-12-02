@@ -79,3 +79,19 @@ def test_command_line_accepts_extra_commands(monkeypatch):
 def test_command_line_eof_and_ctrl_c_mean_quit(monkeypatch, exc):
     _feed(monkeypatch, [exc])
     assert ui.command_line("> ") == "quit"
+
+
+def test_scroll_region_reset_keeps_the_cursor_in_place():
+    # ESC[r moves the cursor to the top of the window in real terminals; it must be
+    # wrapped in save / restore cursor, or the quit bar lands on the tool's output
+    seq = term.TERM_SANE
+    assert "\033[r" in seq
+    assert seq.count("\033[r") == seq.count("\0337\033[r\0338")
+
+
+def test_windows_exit_code_is_signed(monkeypatch):
+    from mixon import process
+
+    monkeypatch.setattr(process.sys, "platform", "win32")
+    assert process.exit_code(4294967295) == -1
+    assert process.exit_code(0) == 0

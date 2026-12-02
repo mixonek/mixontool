@@ -33,6 +33,11 @@ def run_foreground(argv: list[str], **kw: Any) -> int:
         signal.signal(signal.SIGINT, prev if prev is not None else signal.default_int_handler)
 
 
+def exit_code(rc: int) -> int:
+    """Exit code as the tool meant it: Windows reports -1 as 4294967295."""
+    return rc - (1 << 32) if sys.platform == "win32" and rc >= (1 << 31) else rc
+
+
 def was_interrupted(rc: int) -> bool:
     """True when exit code `rc` means the process was stopped with Ctrl+C."""
     if IS_NT:

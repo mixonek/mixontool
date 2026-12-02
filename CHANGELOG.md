@@ -23,8 +23,11 @@
   `pyproject.toml`, `requirements.txt`, `requirements-dev.txt`.
 
 ### Fixed
-- The quit prompt overwrote a line in the middle of the tool's output in
-  Windows Terminal / xterm (a terminal reset restored an old cursor position).
+- The quit bar overwrote lines in the middle of the tool's output (Windows
+  Terminal, xterm and other real terminals): the terminal reset after a tool
+  sent sequences that move the cursor to the top of the window (ESC[?1049l and
+  ESC[r). The first is gone, the second is wrapped in save / restore cursor.
+- Windows exit codes are shown signed (`exit -1`, not `exit 4294967295`).
 - Installer reported "Succeeded" when the install command failed but an old
   copy of the tool was present; an installed but broken tool is no longer a success.
 - theHarvester and NetExec were "installed" from wrong PyPI names (an empty

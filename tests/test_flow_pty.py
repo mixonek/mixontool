@@ -126,7 +126,9 @@ def test_run_quit_and_exit(app):
     app.wait_for(b"type quit to return to the menu", after=tool_end)
     app.wait_for(b"nmap \xc2\xb7 exit 0", after=tool_end)
     # regression: nothing between the tool and the bar may move the cursor back up
-    assert b"\x1b[?1049l" not in app.out[tool_end:]
+    after_tool = app.out[tool_end:]
+    assert b"\x1b[?1049l" not in after_tool
+    assert after_tool.count(b"\x1b[r") == after_tool.count(b"\x1b7\x1b[r\x1b8")
     assert b"Press Enter" not in app.out
 
     mark = len(app.out)

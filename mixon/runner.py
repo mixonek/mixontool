@@ -6,7 +6,7 @@ import sys
 
 from .config import FILES_DIR, IS_NT, REPO_URL
 from .log import log
-from .process import run_foreground, was_interrupted
+from .process import exit_code, run_foreground, was_interrupted
 from .term import (
     GRAY,
     RED,
@@ -59,7 +59,7 @@ def _tool_session(code: str, item: dict, path: str | None) -> None:
             # inherited terminal (no pipes): the tool draws its own banner, colours and prompt;
             # Ctrl+C goes to the tool only (e.g. aborts a msfconsole module), not to MIXONTOOL
             rc = run_foreground(cmd, cwd=cwd, executable=executable)
-            status = "stopped (Ctrl+C)" if was_interrupted(rc) else f"exit {rc}"
+            status = "stopped (Ctrl+C)" if was_interrupted(rc) else f"exit {exit_code(rc)}"
         except FileNotFoundError:  # removed since it was found
             status, problem = "not installed", f"{item['label']} is not installed."
         except PermissionError:
