@@ -5,7 +5,9 @@ https://github.com/mixonek/mixontool
 Written in Python.
 """
 
+import contextlib
 import json
+import logging
 import os
 import re
 import shlex
@@ -18,9 +20,12 @@ import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
 from functools import lru_cache
+from logging.handlers import RotatingFileHandler
 from pathlib import Path
+
+
+log = logging.getLogger("mixontool")
 
 
 def _enable_vt() -> None:
@@ -36,7 +41,7 @@ def _enable_vt() -> None:
             k32.SetConsoleMode(h, mode.value | 0x0004 | 0x0001)  # VT processing + processed output
             return
     except Exception:
-        pass
+        log.debug("SetConsoleMode(VT) failed, falling back to os.system('')", exc_info=True)
     os.system("")
 
 
@@ -53,27 +58,25 @@ def _console_input_mode(value=None):
             return mode.value if k32.GetConsoleMode(h, ctypes.byref(mode)) else None
         k32.SetConsoleMode(h, value)
     except Exception:
-        pass
+        log.debug("console input mode not available", exc_info=True)
     return None
 
 
 if os.name == "nt":
     _enable_vt()
     for _stream in (sys.stdout, sys.stdin):
-        try:
+        # a replaced stream (IDE, pipe wrapper) may not support reconfigure()
+        with contextlib.suppress(AttributeError):
             _stream.reconfigure(encoding="utf-8", errors="replace")
-        except AttributeError:
-            pass
 
 REPO_URL = "https://github.com/mixonek/mixontool"
 HERE = Path(__file__).resolve().parent
 # All files MIXONTOOL generates (logs, tool output files)
 # go into this folder so the repo root stays clean.
 FILES_DIR = HERE / "mixontoolfiles"
-try:
+# read-only install: run anyway, just without the log / remembered paths
+with contextlib.suppress(OSError):
     FILES_DIR.mkdir(exist_ok=True)
-except OSError:
-    pass
 LOG_FILE = FILES_DIR / "mixontool_diag.log"
 LOG_MAX_BYTES = 512 * 1024
 PATHS_FILE = FILES_DIR / "tool_paths.json"
@@ -183,7 +186,7 @@ def enable_fullscreen() -> None:
                 u32.keybd_event(VK_F11, 0, 0, 0)
                 u32.keybd_event(VK_F11, 0, 2, 0)  # KEYEVENTF_KEYUP
         except Exception:
-            pass
+            log.debug("fullscreen request failed", exc_info=True)
     else:
         done = False
         if shutil.which("wmctrl"):
@@ -216,23 +219,23 @@ def _quiet_run(argv: list[str], timeout: float = 2.0) -> bool:
         return False
 
 
-_LOG_LOCK = threading.Lock()
+def setup_logging() -> None:
+    """Log to mixontoolfiles/mixontool_diag.log (rotated at 512 KB, one backup).
 
-
-def write_diag_log(event: str) -> None:
-    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    event = " ".join(str(event).split())
-    with _LOG_LOCK:
-        try:
-            if LOG_FILE.is_file() and LOG_FILE.stat().st_size > LOG_MAX_BYTES:
-                LOG_FILE.replace(LOG_FILE.with_name(LOG_FILE.name + ".1"))
-        except OSError:
-            pass
-        try:
-            with LOG_FILE.open("a", encoding="utf-8") as fh:
-                fh.write(f"[{ts}] {event}\n")
-        except OSError:
-            pass
+    Level INFO by default; set MIXONTOOL_DEBUG=1 to also log DEBUG details.
+    """
+    if log.handlers:
+        return
+    log.setLevel(logging.DEBUG if os.environ.get("MIXONTOOL_DEBUG") else logging.INFO)
+    log.propagate = False
+    try:
+        handler: logging.Handler = RotatingFileHandler(
+            LOG_FILE, maxBytes=LOG_MAX_BYTES, backupCount=1, encoding="utf-8")
+    except OSError:
+        handler = logging.NullHandler()      # no writable files folder: no log, no crash
+    handler.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)-7s %(message)s",
+                                           "%Y-%m-%d %H:%M:%S"))
+    log.addHandler(handler)
 
 
 @lru_cache(maxsize=1)
@@ -478,7 +481,7 @@ def _play_intro() -> None:
     except KeyboardInterrupt:
         raise
     except Exception as exc:               # never let the intro block the start
-        write_diag_log(f"Intro error: {exc!r}")
+        log.error("intro failed: %r", exc)
         sys.stdout.write(RESET + "\033[2J\033[H")
         sys.stdout.flush()
 
@@ -496,7 +499,7 @@ def boot_animation() -> None:
     if not INSTALLED_CACHE:
         refresh_installed()
     show_cursor()
-    write_diag_log(f"Session start | OS={os.name} | pkg_mgr={detect_pkg_manager()}")
+    log.info("session start | OS=%s | pkg_mgr=%s", os.name, detect_pkg_manager())
 
 
 # ---------------------------------------------------------------------------
@@ -658,8 +661,11 @@ def _known_paths() -> dict[str, str]:
                 raw = json.loads(PATHS_FILE.read_text(encoding="utf-8"))
                 if isinstance(raw, dict):
                     data = {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}
+            except FileNotFoundError:
+                pass                       # first run: nothing remembered yet
             except (OSError, ValueError):
-                pass
+                log.warning("%s is unreadable, starting with no remembered paths", PATHS_FILE.name,
+                            exc_info=True)
             _KNOWN = data
         return _KNOWN
 
@@ -672,10 +678,9 @@ def _save_known() -> None:
             tmp.write_text(json.dumps(data, indent=1, sort_keys=True), encoding="utf-8")
             os.replace(tmp, PATHS_FILE)
         except OSError:
-            try:
+            log.warning("could not save %s", PATHS_FILE.name, exc_info=True)
+            with contextlib.suppress(OSError):
                 tmp.unlink()
-            except OSError:
-                pass
 
 
 def remember_paths(hits: dict[str, str]) -> None:
@@ -739,7 +744,7 @@ def _background_discovery(budget: float) -> None:
                 remember_paths(hits)
                 refresh_installed()
     except Exception as exc:  # never let discovery break the UI
-        write_diag_log(f"Background discovery error: {exc!r}")
+        log.error("background discovery failed: %r", exc, exc_info=True)
 
 
 def _python_installer_cmd(pipx_pkg, pip_pkg) -> str:
@@ -954,7 +959,7 @@ def _kill_tree(proc: subprocess.Popen) -> None:
         try:
             proc.kill()
         except OSError:
-            pass
+            log.debug("could not kill pid %s", proc.pid, exc_info=True)
 
 
 def _capture(argv: list[str], timeout: float) -> tuple[int, str]:
@@ -973,7 +978,7 @@ def _capture(argv: list[str], timeout: float) -> tuple[int, str]:
         try:
             proc.communicate(timeout=1.0)
         except (subprocess.TimeoutExpired, OSError, ValueError):
-            pass
+            log.debug("probe %s did not exit after kill", argv[0], exc_info=True)
         raise
     return proc.returncode, (out or b"").decode("utf-8", errors="replace")
 
@@ -1074,7 +1079,7 @@ class KeyReader:
                 import termios
                 termios.tcsetattr(self.fd, termios.TCSADRAIN, self.old)
             except Exception:
-                pass
+                log.debug("could not restore tty mode", exc_info=True)
         self.pending.clear()
         self.enabled = False
 
@@ -1090,7 +1095,7 @@ class KeyReader:
                 import termios
                 termios.tcflush(self.fd, termios.TCIFLUSH)
             except Exception:
-                pass
+                log.debug("could not flush tty input", exc_info=True)
 
     def get(self, timeout: float):
         if self.pending:
@@ -1454,7 +1459,7 @@ def _run_install_single(code, item, cmd, mgr) -> bool:
     print(f"  {GRAY}CMD: {cmd}{RESET}")
     if cmd.startswith(("Install ", "Available on")):
         print(f"  {YELLOW}[!] Manual install for '{mgr}': {cmd}{RESET}")
-        write_diag_log(f"Install [{code}] {item['name']} skipped (manual)")
+        log.info("install [%s] %s skipped (manual)", code, item["name"])
         return False
     try:
         rc, last_exc = 1, None
@@ -1474,28 +1479,28 @@ def _run_install_single(code, item, cmd, mgr) -> bool:
         info = probe_tool(code, item)
         if rc == 0 and info["installed"] and info["working"] is not False:
             print(f"  {GREEN}[+] {item['name']} ready ({info['version']}).{RESET}")
-            write_diag_log(f"Install [{code}] {item['name']} SUCCESS")
+            log.info("install [%s] %s ok", code, item["name"])
             return True
         if rc == 0 and info["installed"]:
             # installed, but it does not run (missing library, broken interpreter...)
             print(f"  {YELLOW}[~] {item['name']} installed but not working ({info['version']}).{RESET}")
-            write_diag_log(f"Install [{code}] {item['name']} installed, not working: {info['version']}")
+            log.warning("install [%s] %s installed, not working: %s", code, item["name"], info["version"])
             return False
         if info["installed"]:
             # the command failed; what is found is the copy that was already there
             print(f"  {RED}[-] {item['name']} install failed (exit={rc}); the existing copy was kept.{RESET}")
-            write_diag_log(f"Install [{code}] {item['name']} FAILED exit={rc}, existing copy kept")
+            log.warning("install [%s] %s failed exit=%s, existing copy kept", code, item["name"], rc)
             return False
         if last_exc is not None:
             print(f"  {RED}[-] OS error installing {item['name']}: {last_exc}{RESET}")
-            write_diag_log(f"Install [{code}] {item['name']} FAILED os_error={last_exc}")
+            log.error("install [%s] %s failed: %s", code, item["name"], last_exc)
             return False
         print(f"  {RED}[-] {item['name']} install failed (exit={rc}).{RESET}")
-        write_diag_log(f"Install [{code}] {item['name']} FAILED exit={rc}")
+        log.error("install [%s] %s failed exit=%s", code, item["name"], rc)
         return False
     except KeyboardInterrupt:
         print(f"\n  {RED}[!] Installation aborted.{RESET}")
-        write_diag_log(f"Install [{code}] {item['name']} aborted")
+        log.warning("install [%s] %s aborted", code, item["name"])
         raise
 
 
@@ -1515,7 +1520,7 @@ def install_selected_tools(targets) -> None:
                     print(f"\n  {RED}[!] Installation aborted.{RESET}")
                     raise KeyboardInterrupt
             except OSError:
-                pass
+                log.warning("apt update could not be started", exc_info=True)
         for idx, (code, item, cmd) in enumerate(targets, 1):
             print(f"\n  {BLUE}[{idx}/{len(targets)}]{RESET}", end="")
             if _run_install_single(code, item, cmd, mgr):
@@ -1580,7 +1585,7 @@ def run_diagnostics_report() -> None:
         miss = sum(1 for r in results if not r["installed"])
         warn = sum(1 for r in results if r["installed"] and r["working"] is False)
         unchecked = sum(1 for r in results if r["installed"] and r["working"] is None)
-        write_diag_log(f"Diagnostics ok={okc}/{len(TOOLS_27)} missing={miss} warn={warn} unchecked={unchecked}")
+        log.info("diagnostics ok=%d/%d missing=%d warn=%d unchecked=%d", okc, len(TOOLS_27), miss, warn, unchecked)
         print(hr(88))
         print(f"  {GREEN}Working:{RESET} {WHITE}{okc}/{len(TOOLS_27)}{RESET}   "
               f"{RED}Missing:{RESET} {WHITE}{miss}{RESET}   {YELLOW}Warn:{RESET} {WHITE}{warn}{RESET}   "
@@ -1708,7 +1713,7 @@ def _restore_terminal(state) -> None:
             import termios
             termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, saved)
         except Exception:
-            pass
+            log.debug("could not restore terminal settings", exc_info=True)
     if saved_nt is not None:
         _console_input_mode(saved_nt)
     _enable_vt()                           # a tool may have switched ANSI colours off
@@ -1814,7 +1819,7 @@ def _tool_session(code: str, item: dict, path: str | None) -> None:
             status, problem = "permission denied", f"{item['label']} cannot be run: permission denied ({path})."
         except OSError as exc:             # e.g. wrong architecture / bad interpreter line
             status, problem = "cannot start", f"{item['label']} cannot be started: {exc}"
-        write_diag_log(f"Tool [{code}] {item['name']} {status}")
+        (log.warning if problem else log.info)("tool [%s] %s %s", code, item["name"], status)
         _restore_terminal(state)           # the tool may have left the terminal broken
     if problem:
         print()
@@ -1875,13 +1880,14 @@ def run_tool_launcher(code: str) -> None:
 #  MAIN LOOP
 # ---------------------------------------------------------------------------
 def main() -> None:
+    setup_logging()
     enter_alt_screen()
     try:
         boot_animation()
         while True:
             cmd = main_menu()
             if cmd == "q":
-                write_diag_log("Session exit")
+                log.info("session exit")
                 break
             try:
                 if cmd == "i":
@@ -1891,9 +1897,9 @@ def main() -> None:
                 elif cmd in TOOLS_27:
                     run_tool_launcher(cmd)
             except KeyboardInterrupt:           # Ctrl+C inside a sub-screen -> back to menu
-                write_diag_log(f"Screen [{cmd}] interrupted -> menu")
+                log.info("screen [%s] interrupted -> menu", cmd)
     except (KeyboardInterrupt, EOFError):
-        write_diag_log("Session interrupted/EOF")
+        log.info("session interrupted / EOF")
     finally:
         show_cursor()
         leave_alt_screen()
