@@ -8,6 +8,7 @@ import sysconfig
 import threading
 import time
 from collections import deque
+from collections.abc import Iterable
 from pathlib import Path
 
 from .config import IS_NT, PATHS_FILE
@@ -21,9 +22,26 @@ _EXE = ".exe" if IS_NT else ""
 _SCRIPT_EXTS = () if IS_NT else (".py", ".pl", ".sh")
 
 
-_SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", "__pycache__", ".cache", ".npm",
-              ".rustup", ".gradle", ".m2", ".mozilla", ".thunderbird", ".vscode",
-              ".vscode-server", ".Trash", "Trash", "site-packages", "dist-packages"}
+_SKIP_DIRS = {
+    ".git",
+    ".hg",
+    ".svn",
+    "node_modules",
+    "__pycache__",
+    ".cache",
+    ".npm",
+    ".rustup",
+    ".gradle",
+    ".m2",
+    ".mozilla",
+    ".thunderbird",
+    ".vscode",
+    ".vscode-server",
+    ".Trash",
+    "Trash",
+    "site-packages",
+    "dist-packages",
+}
 
 
 _SCAN_DEPTH = 6
@@ -40,7 +58,7 @@ def _name_variants(name: str) -> set[str]:
     return {name} | {name + ext for ext in _SCRIPT_EXTS}
 
 
-def _is_exec_file(path) -> bool:
+def _is_exec_file(path: str | os.PathLike[str]) -> bool:
     try:
         return os.path.isfile(path) and os.access(path, os.X_OK)
     except (OSError, ValueError):
@@ -50,25 +68,34 @@ def _is_exec_file(path) -> bool:
 def _common_bin_dirs() -> list[Path]:
     dirs: list[Path] = []
     if IS_NT:
-        pf = os.environ.get("ProgramFiles", r"C:\Program Files")
-        pf86 = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+        pf = os.environ.get("PROGRAMFILES", r"C:\Program Files")
+        pf86 = os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")
         for base in (pf, pf86):
-            for sub in ("", "Nmap", "Wireshark", "Metasploit", "Burp Suite",
-                        r"Git\usr\bin", r"Git\bin"):
+            for sub in ("", "Nmap", "Wireshark", "Metasploit", "Burp Suite", r"Git\usr\bin", r"Git\bin"):
                 dirs.append(Path(base) / sub)
         la = os.environ.get("LOCALAPPDATA", "")
         if la:
             dirs.append(Path(la) / "Programs")
             dirs.append(Path(la) / "Programs" / "BurpSuiteCommunity")
-            dirs.append(Path(la) / "Microsoft" / "WinGet" / "Links")   # winget portable apps
-        dirs.append(Path.home() / ".local" / "bin")                    # pipx
+            dirs.append(Path(la) / "Microsoft" / "WinGet" / "Links")  # winget portable apps
+        dirs.append(Path.home() / ".local" / "bin")  # pipx
         dirs.append(Path.home() / "scoop" / "shims")
         dirs.append(Path(r"C:\ProgramData\chocolatey\bin"))
-        dirs.append(Path(os.environ.get("SystemDrive", "C:") + "\\") / "metasploit-framework" / "bin")
+        dirs.append(Path(os.environ.get("SYSTEMDRIVE", "C:") + "\\") / "metasploit-framework" / "bin")
     else:
-        dirs += [Path(p) for p in (
-            "/usr/bin", "/usr/local/bin", "/bin", "/sbin", "/usr/sbin",
-            "/usr/local/sbin", "/snap/bin", "/opt/metasploit-framework/bin")]
+        dirs += [
+            Path(p)
+            for p in (
+                "/usr/bin",
+                "/usr/local/bin",
+                "/bin",
+                "/sbin",
+                "/usr/sbin",
+                "/usr/local/sbin",
+                "/snap/bin",
+                "/opt/metasploit-framework/bin",
+            )
+        ]
         for home in _home_dirs():
             dirs.append(home / ".local" / "bin")
             dirs.append(home / "go" / "bin")
@@ -97,12 +124,15 @@ def _home_dirs() -> list[Path]:
 
 def _scan_roots() -> list[Path]:
     if IS_NT:
-        raw = _home_dirs() + [Path(os.environ[v]) for v in
-                              ("LOCALAPPDATA", "ProgramFiles", "ProgramFiles(x86)") if os.environ.get(v)]
+        raw = _home_dirs() + [
+            Path(os.environ[v])
+            for v in ("LOCALAPPDATA", "PROGRAMFILES", "PROGRAMFILES(X86)")
+            if os.environ.get(v)
+        ]
     else:
         # home first: tools cloned from GitHub live there; /usr is huge and mostly
         # already covered by PATH, so it goes last in the time budget
-        raw = _home_dirs() + [Path("/opt"), Path("/usr/local"), Path("/snap"), Path("/usr")]
+        raw = [*_home_dirs(), Path("/opt"), Path("/usr/local"), Path("/snap"), Path("/usr")]
     roots: list[Path] = []
     for r in raw:
         try:
@@ -144,8 +174,11 @@ def deep_scan(names: list[str], budget: float = 6.0) -> dict[str, str]:
                     for e in it:
                         try:
                             if e.is_dir(follow_symlinks=False):
-                                if depth < _SCAN_DEPTH and e.name not in _SKIP_DIRS \
-                                        and e.path not in root_set:
+                                if (
+                                    depth < _SCAN_DEPTH
+                                    and e.name not in _SKIP_DIRS
+                                    and e.path not in root_set
+                                ):
                                     queue.append((e.path, depth + 1))
                                 continue
                             name = wanted.get(_fname_key(e.name))
@@ -167,9 +200,12 @@ _KNOWN: dict[str, str] | None = None
 
 
 def _valid_known(name: str, path: str) -> bool:
-    return (isinstance(path, str) and os.path.isabs(path)
-            and _fname_key(os.path.basename(path)) in _name_variants(name)
-            and _is_exec_file(path))
+    return (
+        isinstance(path, str)
+        and os.path.isabs(path)
+        and _fname_key(os.path.basename(path)) in _name_variants(name)
+        and _is_exec_file(path)
+    )
 
 
 def _known_paths() -> dict[str, str]:
@@ -182,10 +218,11 @@ def _known_paths() -> dict[str, str]:
                 if isinstance(raw, dict):
                     data = {k: v for k, v in raw.items() if isinstance(k, str) and isinstance(v, str)}
             except FileNotFoundError:
-                pass                       # first run: nothing remembered yet
+                pass  # first run: nothing remembered yet
             except (OSError, ValueError):
-                log.warning("%s is unreadable, starting with no remembered paths", PATHS_FILE.name,
-                            exc_info=True)
+                log.warning(
+                    "%s is unreadable, starting with no remembered paths", PATHS_FILE.name, exc_info=True
+                )
             _KNOWN = data
         return _KNOWN
 
@@ -204,6 +241,7 @@ def _save_known() -> None:
 
 
 def remember_paths(hits: dict[str, str]) -> None:
+    """Store tool paths found by the disk scan so the next start finds them at once."""
     with _KNOWN_LOCK:
         known = _known_paths()
         changed = False
@@ -223,6 +261,10 @@ def _forget_path(name: str) -> None:
 
 def find_binary(candidates: list[str], deep: bool = False) -> str | None:
     # 1) PATH
+    """Full path of the first of `candidates` found, or None.
+
+    Order: PATH, common install folders, remembered paths, then (only with
+    `deep`) a time-bounded scan of the disk."""
     for name in candidates:
         found = shutil.which(name)
         if found:
@@ -266,7 +308,7 @@ def installed_codes() -> frozenset[str]:
     return _installed
 
 
-def set_installed(codes) -> None:
+def set_installed(codes: Iterable[str]) -> None:
     """Replace the whole set of installed tool codes."""
     global _installed
     _installed = frozenset(codes)
@@ -279,12 +321,14 @@ def mark_installed(code: str, present: bool) -> None:
         _installed = _installed | {code} if present else _installed - {code}
 
 
-def refresh_installed() -> set[str]:
+def refresh_installed() -> frozenset[str]:
+    """Re-check which tools are installed (fast checks, no disk scan)."""
     set_installed(c for c, item in TOOLS_27.items() if find_binary(item["bins"]))
     return installed_codes()
 
 
 def background_discovery(budget: float) -> None:
+    """Fast check, then a disk scan for whatever is still missing (runs at start)."""
     try:
         refresh_installed()
         have = installed_codes()
@@ -299,6 +343,7 @@ def background_discovery(budget: float) -> None:
 
 
 def get_installed_stats() -> tuple[int, list[tuple[str, dict, str]]]:
+    """(number installed, [(code, item, install command) for every missing tool])."""
     have = refresh_installed()
     installed = 0
     missing: list[tuple[str, dict, str]] = []

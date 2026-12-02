@@ -20,9 +20,9 @@ def setup_logging() -> None:
     log.propagate = False
     try:
         handler: logging.Handler = RotatingFileHandler(
-            LOG_FILE, maxBytes=LOG_MAX_BYTES, backupCount=1, encoding="utf-8")
+            LOG_FILE, maxBytes=LOG_MAX_BYTES, backupCount=1, encoding="utf-8"
+        )
     except OSError:
-        handler = logging.NullHandler()      # no writable files folder: no log, no crash
-    handler.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)-7s %(message)s",
-                                           "%Y-%m-%d %H:%M:%S"))
+        handler = logging.NullHandler()  # no writable files folder: no log, no crash
+    handler.setFormatter(logging.Formatter("[%(asctime)s] %(levelname)-7s %(message)s", "%Y-%m-%d %H:%M:%S"))
     log.addHandler(handler)

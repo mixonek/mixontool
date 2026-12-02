@@ -45,10 +45,12 @@ def install_steps(cmd: str) -> list[list[str]]:
 
 
 # winget exit codes, from winget-cli doc/windows/package-manager/winget/returnCodes.md
-WINGET_ALREADY = {0x8A150061,   # APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED
-                  0x8A15010D,   # APPINSTALLER_CLI_ERROR_INSTALL_ALREADY_INSTALLED
-                  0x8A15002B}   # APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
-WINGET_REBOOT = {0x8A150109}    # APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_REQUIRED_TO_FINISH
+WINGET_ALREADY = {
+    0x8A150061,  # APPINSTALLER_CLI_ERROR_PACKAGE_ALREADY_INSTALLED
+    0x8A15010D,  # APPINSTALLER_CLI_ERROR_INSTALL_ALREADY_INSTALLED
+    0x8A15002B,
+}  # APPINSTALLER_CLI_ERROR_UPDATE_NOT_APPLICABLE
+WINGET_REBOOT = {0x8A150109}  # APPINSTALLER_CLI_ERROR_INSTALL_REBOOT_REQUIRED_TO_FINISH
 
 LINUX_MANAGERS = {"sudo", "apt", "apt-get", "dnf", "yum", "pacman", "apk", "brew"}
 WINDOWS_MANAGERS = {"winget", "scoop", "choco"}
@@ -61,9 +63,10 @@ def is_manual(cmd: str) -> bool:
 
 def is_admin() -> bool:
     """Administrator on Windows / root on Linux and macOS."""
-    if IS_NT:
+    if sys.platform == "win32":
         try:
             import ctypes
+
             return bool(ctypes.windll.shell32.IsUserAnAdmin())
         except Exception:
             log.debug("IsUserAnAdmin failed", exc_info=True)
@@ -79,15 +82,15 @@ def wrong_os(argv: list[str]) -> bool:
 
 def resolve_step(argv: list[str]) -> list[str]:
     """Turn one install step into the exact argv to run on this machine."""
-    if argv[0] == "sudo" and (IS_NT or os.geteuid() == 0 or not shutil.which("sudo")):
-        argv = argv[1:]                       # already root / no sudo: run directly
+    if argv[0] == "sudo" and (sys.platform == "win32" or os.geteuid() == 0 or not shutil.which("sudo")):
+        argv = argv[1:]  # already root / no sudo: run directly
     if argv and argv[0] in ("pip", "pip3") and not shutil.which(argv[0]):
-        argv = [sys.executable, "-m", "pip"] + argv[1:]
+        argv = [sys.executable, "-m", "pip", *argv[1:]]
     if IS_NT and argv:
         # Windows only finds *.exe by bare name; Scoop is a .cmd shim, so use the full path
         full = shutil.which(argv[0])
         if full:
-            argv = [full] + argv[1:]
+            argv = [full, *argv[1:]]
     return argv
 
 
@@ -109,13 +112,13 @@ def _scoop_bucket(argv: list[str]) -> None:
         return
     if was_interrupted(rc):
         raise KeyboardInterrupt
-    if rc != 0:                                # also when the bucket already exists
+    if rc != 0:  # also when the bucket already exists
         log.info("scoop bucket add %s exit=%s", bucket, rc)
         if not shutil.which("git"):
             print(f"  {YELLOW}[!] Scoop needs git for the '{bucket}' bucket: scoop install git{RESET}")
 
 
-def run_install_single(code, item, cmd, mgr) -> bool:
+def run_install_single(code: str, item: dict, cmd: str, mgr: str) -> bool:
     """Run the install chain for one tool and report what really happened.
 
     Steps are tried in order until one exits with 0; every exit code is
@@ -135,7 +138,9 @@ def run_install_single(code, item, cmd, mgr) -> bool:
                 continue
             kind = Path(argv[0]).stem.lower()
             if kind == "winget" and not uac_noted and not is_admin():
-                print(f"  {GRAY}[i] Windows may ask for administrator rights (UAC) to finish this install.{RESET}")
+                print(
+                    f"  {GRAY}[i] Windows may ask for administrator rights (UAC) to finish this install.{RESET}"
+                )
                 uac_noted = True
             if kind == "scoop":
                 _scoop_bucket(argv)
@@ -144,13 +149,13 @@ def run_install_single(code, item, cmd, mgr) -> bool:
                 continue
             try:
                 rc, last_exc = run_foreground(argv), None
-            except OSError as exc:            # e.g. pipx not installed -> next fallback
+            except OSError as exc:  # e.g. pipx not installed -> next fallback
                 rc, last_exc = 127, exc
                 continue
             if was_interrupted(rc):
                 raise KeyboardInterrupt
             if kind == "winget" and _winget_code(rc) in WINGET_ALREADY:
-                rc = 0                         # already installed / nothing newer: not an error
+                rc = 0  # already installed / nothing newer: not an error
             elif kind == "winget" and _winget_code(rc) in WINGET_REBOOT:
                 rc, reboot = 0, True
             if rc == 0:
@@ -165,8 +170,10 @@ def run_install_single(code, item, cmd, mgr) -> bool:
             return True
         if rc == 0 and not info["installed"]:
             # the installer succeeded but its folder is not on this session's PATH yet
-            print(f"  {YELLOW}[~] {item['name']} install finished, but it is not found yet: "
-                  f"open a new terminal and start MIXONTOOL again.{RESET}")
+            print(
+                f"  {YELLOW}[~] {item['name']} install finished, but it is not found yet: "
+                f"open a new terminal and start MIXONTOOL again.{RESET}"
+            )
             log.warning("install [%s] %s exit 0 but not found", code, item["name"])
             return False
         if rc == 0 and info["installed"]:
@@ -192,7 +199,7 @@ def run_install_single(code, item, cmd, mgr) -> bool:
         raise
 
 
-def install_selected_tools(targets, force: bool = False) -> None:
+def install_selected_tools(targets: list[tuple[str, dict, str]], force: bool = False) -> None:
     """Install every (code, item, cmd) target; one failure never stops the rest.
 
     Tools that are already installed and working are skipped unless `force`
@@ -220,46 +227,57 @@ def install_selected_tools(targets, force: bool = False) -> None:
             if not force:
                 info = probe_tool(code, item)
                 if info["installed"] and info["working"]:
-                    print(f"\n  {GREEN}[=] {item['name']} is already installed ({info['version']}), skipped.{RESET}")
+                    print(
+                        f"\n  {GREEN}[=] {item['name']} is already installed ({info['version']}), skipped.{RESET}"
+                    )
                     skipped += 1
                     continue
             try:
                 done = run_install_single(code, item, cmd, mgr)
             except KeyboardInterrupt:
                 raise
-            except Exception as exc:           # a bug or odd system state: report it, go on
+            except Exception as exc:  # a bug or odd system state: report it, go on
                 log.exception("install [%s] %s crashed", code, item["name"])
-                print(f"  {RED}[-] {item['name']}: unexpected error ({exc}); continuing with the rest.{RESET}")
+                print(
+                    f"  {RED}[-] {item['name']}: unexpected error ({exc}); continuing with the rest.{RESET}"
+                )
                 done = False
             if done:
                 ok += 1
             else:
                 fail += 1
-    except KeyboardInterrupt:                  # Ctrl+C stops the whole batch
+    except KeyboardInterrupt:  # Ctrl+C stops the whole batch
         fail = len(targets) - ok - skipped
     refresh_installed()  # keep the menu's installed-count accurate
     print(hr(78))
-    print(f"  {GREEN}Succeeded:{RESET} {WHITE}{ok}{RESET}   {RED}Failed/Manual:{RESET} {WHITE}{fail}{RESET}"
-          + (f"   {GRAY}Already installed:{RESET} {WHITE}{skipped}{RESET}" if skipped else ""))
+    print(
+        f"  {GREEN}Succeeded:{RESET} {WHITE}{ok}{RESET}   {RED}Failed/Manual:{RESET} {WHITE}{fail}{RESET}"
+        + (f"   {GRAY}Already installed:{RESET} {WHITE}{skipped}{RESET}" if skipped else "")
+    )
     print(hr(78))
     wait_for_quit("type quit to continue", rule=False)
 
 
 def install_all_tools() -> None:
+    """Info -> [A]: list every missing tool, confirm, then install them all."""
     wipe_terminal()
     installed, missing = get_installed_stats()
     print()
     print(f"  {WHITE}{BOLD}MIXONTOOL BULK INSTALLER (ALL 27 TOOLS){RESET}")
     print(hr(78))
-    print(f"  {WHITE}Installed:{RESET} {BLUE}{installed}/{len(TOOLS_27)}{RESET}    "
-          f"{WHITE}Missing:{RESET} {YELLOW}{len(missing)}{RESET}")
+    print(
+        f"  {WHITE}Installed:{RESET} {BLUE}{installed}/{len(TOOLS_27)}{RESET}    "
+        f"{WHITE}Missing:{RESET} {YELLOW}{len(missing)}{RESET}"
+    )
     print(hr(78))
     if not missing:
         print(f"\n  {GREEN}[+] All 27 tools already installed!{RESET}\n")
         wait_for_quit()
         return
     for code, item, cmd in missing:
-        print(f"   {BLUE}|-{RESET} {WHITE}{'[' + str(int(code)) + ']':<5}{RESET}{WHITE}{item['name']:<14}{RESET} {GRAY}({cmd[:46]}){RESET}")
+        print(
+            f"   {BLUE}|-{RESET} {WHITE}{'[' + str(int(code)) + ']':<5}{RESET}{WHITE}{item['name']:<14}{RESET} {GRAY}({cmd[:46]}){RESET}"
+        )
     print()
     try:
         answer = input(f"  {YELLOW}[?] Install all {len(missing)} missing tools? [y/N]: {RESET}")

@@ -3,16 +3,19 @@
 import os
 import signal
 import subprocess
+import sys
+from types import FrameType
+from typing import Any
 
 from .config import IS_NT
 from .log import log
 
 
-def _sigint_passthrough(signum, frame) -> None:
+def _sigint_passthrough(signum: int, frame: FrameType | None) -> None:
     """While a child owns the terminal, Ctrl+C belongs to the child only."""
 
 
-def run_foreground(argv: list[str], **kw) -> int:
+def run_foreground(argv: list[str], **kw: Any) -> int:
     """Run argv attached to the terminal and wait for it.
 
     Ctrl+C reaches the child (same foreground process group) and the child
@@ -31,14 +34,16 @@ def run_foreground(argv: list[str], **kw) -> int:
 
 
 def was_interrupted(rc: int) -> bool:
+    """True when exit code `rc` means the process was stopped with Ctrl+C."""
     if IS_NT:
-        return rc in (0xC000013A, -1073741510)   # STATUS_CONTROL_C_EXIT
+        return rc in (0xC000013A, -1073741510)  # STATUS_CONTROL_C_EXIT
     return rc in (-signal.SIGINT, 128 + signal.SIGINT)
 
 
 def kill_tree(proc: subprocess.Popen) -> None:
+    """Kill a probe process together with everything it started."""
     try:
-        if IS_NT:
+        if sys.platform == "win32":
             proc.kill()
         else:
             os.killpg(proc.pid, signal.SIGKILL)
