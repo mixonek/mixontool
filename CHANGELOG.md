@@ -7,6 +7,8 @@
   name in a terminal; the arguments prompt is gone.
 
 ### Added
+- `mixontool.exe` for Windows, built by GitHub Actions on Windows and published
+  on the Releases page; the tests also run on Windows there.
 - Windows installer: winget, then Scoop, then pipx / pip, using only package
   IDs verified in the winget community repository and the official Scoop
   buckets. Tools without a Windows package say so; with no package manager a
