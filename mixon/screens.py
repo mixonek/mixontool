@@ -44,15 +44,15 @@ from .tools import (
 from .ui import KeyReader, command_line, frame, hr, panel_lines, wait_for_quit
 
 MENU_ART = [
-    '                       .                                                s                                  .. ',
+    "                       .                                                s                                  .. ",
     '                      @88>                                             :8                            x .d88"  ',
-    '   ..    .     :      %8P      uL   ..          u.      u.    u.      .88           u.          u.    5888R   ',
+    "   ..    .     :      %8P      uL   ..          u.      u.    u.      .88           u.          u.    5888R   ",
     " .888: x888  x888.     .     .@88b  @88R  ...ue888b   x@88k u@88c.   :888ooo  ...ue888b   ...ue888b   '888R   ",
     '~`8888~\'888X`?888f`  .@88u  \'"Y888k/"*P   888R Y888r ^"8888""8888" -*8888888  888R Y888r  888R Y888r   888R   ',
     "  X888  888X '888>  ''888E`    Y888L      888R I888>   8888  888R    8888     888R I888>  888R I888>   888R   ",
     "  X888  888X '888>    888E      8888      888R I888>   8888  888R    8888     888R I888>  888R I888>   888R   ",
     "  X888  888X '888>    888E      `888N     888R I888>   8888  888R    8888     888R I888>  888R I888>   888R   ",
-    '  X888  888X \'888>    888E   .u./"888&   u8888cJ888    8888  888R   .8888Lu= u8888cJ888  u8888cJ888    888R   ',
+    "  X888  888X '888>    888E   .u./\"888&   u8888cJ888    8888  888R   .8888Lu= u8888cJ888  u8888cJ888    888R   ",
     ' "*88%""*88" \'888!`   888&  d888" Y888*"  "*888*P"    "*88*" 8888"  ^%888*    "*888*P"    "*888*P"    .888B . ',
     '   `~    "    `"`     R888" ` "Y   Y"       \'Y"         ""   \'Y"      \'Y"       \'Y"         \'Y"       ^*888%  ',
     '                       ""                                                                               "%    ',
@@ -77,30 +77,31 @@ def _pad_cell(segments: list[tuple[str, str]], width: int = COLW) -> str:
 def _slot(code: str) -> list[tuple[str, str]]:
     tool = TOOLS_27[code]
     installed = code in installed_codes()
-    name_col = WHITE                       # names always white
-    code_col = WHITE                       # [12] numbers + brackets white
+    name_col = WHITE  # names always white
+    code_col = WHITE  # [12] numbers + brackets white
     dot = ("•", GREEN) if installed else ("•", RED)
     return [(" ", WHITE), (f"[{int(code)}]".ljust(5), code_col), (f"{tool['name']:<15}", name_col), dot]
 
 
 def build_menu(buffer: str, with_prompt: bool, msg: str = "") -> str:
+    """The main menu frame as one string (home-anchored, clears to the end)."""
     cols, _ = term_size()
     installed = len(installed_codes())  # in memory -> no disk access per frame
 
     frame_w = INNER + 2
-    art_w = max(len(l) for l in MENU_ART)
+    art_w = max(len(row) for row in MENU_ART)
     block_w = max(art_w, frame_w)
     outer = max(0, (cols - block_w) // 2)
     bl = outer + (block_w - frame_w) // 2  # box left column (0-based)
     indent = " " * bl
-    bar = frame_text("│")                   # white vertical box edge
+    bar = frame_text("│")  # white vertical box edge
 
     lines: list[str] = []
 
     # original big banner, white, centered over the whole block
     for row in MENU_ART:
         pad = max(0, (block_w - len(row)) // 2)
-        room = max(0, cols - 1 - outer - pad)    # cut instead of wrapping into a mess
+        room = max(0, cols - 1 - outer - pad)  # cut instead of wrapping into a mess
         lines.append(" " * (outer + pad) + WHITE + row[:room] + RESET)
     sub_pad = max(0, (block_w - len(SUBTITLE)) // 2)
     lines.append(" " * (outer + sub_pad) + WHITE + SUBTITLE + RESET)
@@ -110,13 +111,20 @@ def build_menu(buffer: str, with_prompt: bool, msg: str = "") -> str:
     lines.append(indent + frame_text("┌" + "─" * INNER + "┐"))
 
     # controls row
-    ctrl = [("  ", WHITE),
-            ("[I]", WHITE), (" Info   ", WHITE),
-            ("[D]", WHITE), (" Diag   ", WHITE),
-            ("[Q]", WHITE), (" Exit", WHITE)]
+    ctrl = [
+        ("  ", WHITE),
+        ("[I]", WHITE),
+        (" Info   ", WHITE),
+        ("[D]", WHITE),
+        (" Diag   ", WHITE),
+        ("[Q]", WHITE),
+        (" Exit", WHITE),
+    ]
     right = f"Tools {installed}/27 "
     cvis = sum(len(t) for t, _ in ctrl) + len(right)
-    body = "".join(f"{c}{t}{RESET}" for t, c in ctrl) + " " * max(0, INNER - cvis) + f"{BLUE_SOFT}{right}{RESET}"
+    body = (
+        "".join(f"{c}{t}{RESET}" for t, c in ctrl) + " " * max(0, INNER - cvis) + f"{BLUE_SOFT}{right}{RESET}"
+    )
     lines.append(indent + bar + body + bar)
 
     # spacer
@@ -130,14 +138,18 @@ def build_menu(buffer: str, with_prompt: bool, msg: str = "") -> str:
 
     # underline row under the three columns
     und = ""
-    for i in range(3):
+    for _i in range(3):
         und += "  " + "─" * (COLW - 3) + " "
     und = frame_text(und[:INNER])
     lines.append(indent + bar + und + bar)
 
     # tool rows
     for r in range(9):
-        row_body = _pad_cell(_slot(COL_1_KEYS[r])) + _pad_cell(_slot(COL_2_KEYS[r])) + _pad_cell(_slot(COL_3_KEYS[r]))
+        row_body = (
+            _pad_cell(_slot(COL_1_KEYS[r]))
+            + _pad_cell(_slot(COL_2_KEYS[r]))
+            + _pad_cell(_slot(COL_3_KEYS[r]))
+        )
         lines.append(indent + bar + row_body + bar)
 
     # bottom border
@@ -160,7 +172,7 @@ def normalize_cmd(text: str) -> str | None:
     t = text.strip().lower()
     if t in ("i", "d", "q"):
         return t
-    if t == "quit":                        # same as Q: leave the program at once
+    if t == "quit":  # same as Q: leave the program at once
         return "q"
     if t.isascii() and t.isdigit() and 1 <= int(t) <= len(TOOLS_27):
         return f"{int(t):02d}"
@@ -204,7 +216,7 @@ def main_menu() -> str:
                 sys.stdout.flush()
                 drawn = state
             key = reader.get(0.1)
-            while key is not None:               # handle every queued key this frame
+            while key is not None:  # handle every queued key this frame
                 if key in ("\r", "\n"):
                     if buffer:
                         cmd = normalize_cmd(buffer)
@@ -218,7 +230,7 @@ def main_menu() -> str:
                     raise KeyboardInterrupt
                 elif key == "\x04":
                     raise EOFError
-                elif key == "\x1b":                # ANSI escape sequence (arrows etc.)
+                elif key == "\x1b":  # ANSI escape sequence (arrows etc.)
                     reader.skip_escape()
                 elif len(buffer) < 4 and (key in "0123456789" or key.lower() in "iduqt"):
                     buffer, msg = buffer + key.lower(), ""
@@ -229,26 +241,29 @@ def main_menu() -> str:
 
 
 def run_diagnostics_report() -> None:
+    """Diagnostics: check all 27 tools in parallel, then offer install/fix."""
     while True:
         wipe_terminal()
         print()
         print(f"  {WHITE}{BOLD}ENVIRONMENT & TOOL DIAGNOSTICS{RESET}")
         print(hr(88))
-        print(f"  {WHITE}Platform:{RESET} {BLUE}{sys.platform} ({os.name}){RESET}   "
-              f"{WHITE}Log:{RESET} {GRAY}{LOG_FILE.name}{RESET}")
+        print(
+            f"  {WHITE}Platform:{RESET} {BLUE}{sys.platform} ({os.name}){RESET}   "
+            f"{WHITE}Log:{RESET} {GRAY}{LOG_FILE.name}{RESET}"
+        )
         print(hr(88))
         print(f"  {GRAY}Scanning the whole system for every tool...{RESET}")
         # fast pass first (PATH + common dirs + remembered paths, probed in parallel),
         # then ONE deep scan for whatever is still missing
         codes = sorted(TOOLS_27)
-        quick = probe_many({code: None for code in codes})
+        quick = probe_many(dict.fromkeys(codes))
         missing_bins: list[str] = []
         for code, inf in quick.items():
             if not inf["path"]:
                 missing_bins += TOOLS_27[code]["bins"]
         deep_hits = deep_scan(missing_bins) if missing_bins else {}
         if deep_hits:
-            remember_paths(deep_hits)       # menu shows them as installed from now on
+            remember_paths(deep_hits)  # menu shows them as installed from now on
             refill = {}
             for code in codes:
                 if not quick[code]["path"]:
@@ -264,47 +279,63 @@ def run_diagnostics_report() -> None:
             if info["installed"] and info["working"]:
                 badge, vcol = f"{GREEN}OK     {RESET}", WHITE
             elif info["installed"] and info["working"] is None:
-                badge, vcol = f"{BLUE}FOUND  {RESET}", GRAY     # present, not verified
+                badge, vcol = f"{BLUE}FOUND  {RESET}", GRAY  # present, not verified
             elif info["installed"]:
                 badge, vcol = f"{YELLOW}WARN   {RESET}", YELLOW
                 actionable.append((code, TOOLS_27[code], info["hint"]))
             else:
                 badge, vcol = f"{RED}MISSING{RESET}", GRAY
                 actionable.append((code, TOOLS_27[code], info["hint"]))
-            print(f"  {WHITE}{'[' + str(int(code)) + ']':<5}{RESET}{WHITE}{info['name']:<15}{RESET} {badge}  {vcol}{info['version']:<46}{RESET}")
+            print(
+                f"  {WHITE}{'[' + str(int(code)) + ']':<5}{RESET}{WHITE}{info['name']:<15}{RESET} {badge}  {vcol}{info['version']:<46}{RESET}"
+            )
         okc = sum(1 for r in results if r["installed"] and r["working"])
         miss = sum(1 for r in results if not r["installed"])
         warn = sum(1 for r in results if r["installed"] and r["working"] is False)
         unchecked = sum(1 for r in results if r["installed"] and r["working"] is None)
-        log.info("diagnostics ok=%d/%d missing=%d warn=%d unchecked=%d", okc, len(TOOLS_27), miss, warn, unchecked)
+        log.info(
+            "diagnostics ok=%d/%d missing=%d warn=%d unchecked=%d", okc, len(TOOLS_27), miss, warn, unchecked
+        )
         print(hr(88))
-        print(f"  {GREEN}Working:{RESET} {WHITE}{okc}/{len(TOOLS_27)}{RESET}   "
-              f"{RED}Missing:{RESET} {WHITE}{miss}{RESET}   {YELLOW}Warn:{RESET} {WHITE}{warn}{RESET}   "
-              f"{BLUE}Found, not checked:{RESET} {WHITE}{unchecked}{RESET}")
+        print(
+            f"  {GREEN}Working:{RESET} {WHITE}{okc}/{len(TOOLS_27)}{RESET}   "
+            f"{RED}Missing:{RESET} {WHITE}{miss}{RESET}   {YELLOW}Warn:{RESET} {WHITE}{warn}{RESET}   "
+            f"{BLUE}Found, not checked:{RESET} {WHITE}{unchecked}{RESET}"
+        )
         print(hr(88))
         if not actionable:
             if unchecked:
-                print(f"  {GREEN}[+] Everything installed{RESET} {GRAY}({unchecked} found but not checked){RESET}")
+                print(
+                    f"  {GREEN}[+] Everything installed{RESET} {GRAY}({unchecked} found but not checked){RESET}"
+                )
             else:
                 print(f"  {GREEN}[+] Everything installed and working!{RESET}")
             print()
             wait_for_quit()
             return
-        print(f"  {WHITE}Actions:{RESET} {GREEN}all{RESET}=install/fix all  |  "
-              f"{BLUE}1-27{RESET}=one tool  |  {BLUE}quit{RESET}=return")
-        choice = command_line(f"  {BLUE}Select: {RESET}",
-                              accept=lambda v: v == "all" or (v.isdigit() and normalize_cmd(v) in TOOLS_27))
+        print(
+            f"  {WHITE}Actions:{RESET} {GREEN}all{RESET}=install/fix all  |  "
+            f"{BLUE}1-27{RESET}=one tool  |  {BLUE}quit{RESET}=return"
+        )
+        choice = command_line(
+            f"  {BLUE}Select: {RESET}",
+            accept=lambda v: v == "all" or (v.isdigit() and normalize_cmd(v) in TOOLS_27),
+        )
         if choice == "quit":
             return
         if choice == "all":
             on_normal_terminal(install_selected_tools, actionable)
         else:
-            norm = normalize_cmd(choice)
-            on_normal_terminal(install_selected_tools, [(norm, TOOLS_27[norm], install_hint(TOOLS_27[norm], norm))],
-                               force=True)
+            norm = normalize_cmd(choice) or ""  # accept() above only lets valid numbers through
+            on_normal_terminal(
+                install_selected_tools,
+                [(norm, TOOLS_27[norm], install_hint(TOOLS_27[norm], norm))],
+                force=True,
+            )
 
 
 def show_info_screen() -> None:
+    """Info & creator panel; [A] installs every missing tool."""
     installed, missing = get_installed_stats()
     rows = [
         f"{WHITE}Creator:{RESET}      {BLUE}mixon{RESET}",
@@ -314,12 +345,13 @@ def show_info_screen() -> None:
     ]
     footer = [f"{WHITE}[A] Install all tools     [quit] Return{RESET}"]
     wipe_terminal()
-    sys.stdout.write(frame([""] + panel_lines("MIXONTOOL  -  INFO & CREATOR", rows, footer)) + "\n\n")
+    sys.stdout.write(frame(["", *panel_lines("MIXONTOOL  -  INFO & CREATOR", rows, footer)]) + "\n\n")
     if command_line(f"  {WHITE}${RESET} ", accept=lambda v: v == "a") == "a":
         on_normal_terminal(install_all_tools)
 
 
 def run_tool_launcher(code: str) -> None:
+    """Tool screen: find the tool, show its status, then run / install / quit."""
     item = TOOLS_27[code]
     wipe_terminal()
     print(f"\n  {WHITE}{BOLD}[{int(code)}] {item['label']}{RESET}")
@@ -328,7 +360,7 @@ def run_tool_launcher(code: str) -> None:
     info = probe_tool(code, item, deep=True)  # search the whole machine
     path = info["path"]
     if path:
-        mark_installed(code, True)              # found (maybe by disk scan) -> green dot in menu
+        mark_installed(code, True)  # found (maybe by disk scan) -> green dot in menu
     else:
         mark_installed(code, False)
     wipe_terminal()

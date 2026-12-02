@@ -29,18 +29,20 @@ from .tools import TOOLS_27, detect_pkg_manager
 
 
 def start_intro() -> None:
+    """Play the launch intro; a broken intro never stops the program."""
     hide_cursor()
     try:
         play_intro()
     except KeyboardInterrupt:
         raise
-    except Exception as exc:               # never let the intro block the start
+    except Exception as exc:  # never let the intro block the start
         log.error("intro failed: %r", exc)
         sys.stdout.write(RESET + "\033[2J\033[H")
         sys.stdout.flush()
 
 
 def boot_animation() -> None:
+    """Fullscreen, background tool scan and the intro, then the first menu."""
     enable_fullscreen()
     # tool discovery (PATH + remembered paths + disk scan for the rest) runs
     # in the background while the intro plays, so the menu dots are right
@@ -57,6 +59,7 @@ def boot_animation() -> None:
 
 
 def main() -> None:
+    """Run MIXONTOOL until the user quits (Q, quit, Ctrl+C or EOF in the menu)."""
     setup_logging()
     enter_alt_screen()
     try:
@@ -73,12 +76,12 @@ def main() -> None:
                     run_diagnostics_report()
                 elif cmd in TOOLS_27:
                     run_tool_launcher(cmd)
-            except KeyboardInterrupt:           # Ctrl+C inside a sub-screen -> back to menu
+            except KeyboardInterrupt:  # Ctrl+C inside a sub-screen -> back to menu
                 log.info("screen [%s] interrupted -> menu", cmd)
     except (KeyboardInterrupt, EOFError):
         log.info("session interrupted / EOF")
     finally:
         show_cursor()
         leave_alt_screen()
-        wipe_terminal()                    # leave a clean terminal behind
+        wipe_terminal()  # leave a clean terminal behind
         print(f"  {WHITE}mixontool{RESET}  {GRAY}{REPO_URL}{RESET}")

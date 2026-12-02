@@ -3,6 +3,7 @@
 import shutil
 import sys
 import time
+from collections.abc import Callable, Sequence
 
 from .term import RESET
 
@@ -76,53 +77,60 @@ FSOCIETY_ART = r"""
 
 
 MIXON_ART = [
-    '              _                     __              __    ',
-    '   ____ ___  (_)  ______  ____     / /_____  ____  / /____',
-    '  / __ `__ \\/ / |/_/ __ \\/ __ \\   / __/ __ \\/ __ \\/ / ___/',
-    ' / / / / / / />  </ /_/ / / / /  / /_/ /_/ / /_/ / (__  ) ',
-    '/_/ /_/ /_/_/_/|_|\\____/_/ /_/   \\__/\\____/\\____/_/____/  ',
+    "              _                     __              __    ",
+    "   ____ ___  (_)  ______  ____     / /_____  ____  / /____",
+    "  / __ `__ \\/ / |/_/ __ \\/ __ \\   / __/ __ \\/ __ \\/ / ___/",
+    " / / / / / / />  </ /_/ / / / /  / /_/ /_/ / /_/ / (__  ) ",
+    "/_/ /_/ /_/_/_/|_|\\____/_/ /_/   \\__/\\____/\\____/_/____/  ",
 ]
 
+
+# (r, g, b, bold)
+Color = tuple[int, int, int, bool]
+# lines of art + a function giving the colour of each character
+Block = tuple[list[str], Callable[[str, int, str], Color]]
+# (row, column, character, colour, appear time)
+Cell = tuple[int, int, str, Color, float]
 
 INTRO_BG = "\033[48;2;0;0;0m"
 
 
 # colours as (r, g, b, bold)
-FRAME_RED = (150, 0, 0, False)        # X border
+FRAME_RED = (150, 0, 0, False)  # X border
 
 
-MASK_WHITE = (235, 235, 235, False)   # the mask
+MASK_WHITE = (235, 235, 235, False)  # the mask
 
 
-TEXT_WHITE = (255, 255, 255, True)    # "fsociety"
+TEXT_WHITE = (255, 255, 255, True)  # "fsociety"
 
 
-TITLE_RED = (230, 0, 0, True)         # "mixon tools"
+TITLE_RED = (230, 0, 0, True)  # "mixon tools"
 
 
-INTRO_FPS = 144          # frames per second (only changed characters are redrawn)
+INTRO_FPS = 144  # frames per second (only changed characters are redrawn)
 
 
-INTRO_FADE = 0.18        # seconds each character takes to fade in
+INTRO_FADE = 0.18  # seconds each character takes to fade in
 
 
 INTRO_FADE_STEPS = 8
 
 
-def _intro_esc(color, level):
+def _intro_esc(color: Color, level: float) -> str:
     r, g, b, bold = color
     k = 0.15 + 0.85 * level
     return f"\033[{'1;' if bold else ''}38;2;{int(r * k)};{int(g * k)};{int(b * k)}m"
 
 
-def _intro_trim(lines):
+def _intro_trim(lines: list[str]) -> list[str]:
     """Drop the common left indent and trailing spaces so centring is exact."""
     body = [ln for ln in lines if ln.strip()]
     lead = min((len(ln) - len(ln.lstrip(" ")) for ln in body), default=0)
     return [ln[lead:].rstrip() for ln in lines]
 
 
-def _intro_layout(blocks, cols, rows):
+def _intro_layout(blocks: Sequence[Block], cols: int, rows: int) -> list[Cell]:
     """[(y, x, char, color, appear_time_fraction)] with every block centred."""
     blocks = [(_intro_trim(b), c) for b, c in blocks]
     height = sum(len(b) for b, _ in blocks)
@@ -143,15 +151,15 @@ def _intro_layout(blocks, cols, rows):
     return cells
 
 
-def _intro_play(blocks, duration, hold):
+def _intro_play(blocks: Sequence[Block], duration: float, hold: float) -> None:
     cols, rows = shutil.get_terminal_size((120, 40))
     spread = max(0.05, duration - INTRO_FADE)
     cells = [(y, x, ch, color, f * spread) for y, x, ch, color, f in _intro_layout(blocks, cols, rows)]
 
     sys.stdout.write(INTRO_BG + "\033[2J")
     sys.stdout.flush()
-    shown = {}             # cell index -> fade step already drawn
-    nxt = 0                # first cell not yet started
+    shown = {}  # cell index -> fade step already drawn
+    nxt = 0  # first cell not yet started
     frame = 1.0 / INTRO_FPS
     start = time.monotonic()
     while True:
@@ -183,7 +191,7 @@ def _intro_play(blocks, duration, hold):
     time.sleep(hold)
 
 
-def _intro_squeeze(lines, max_h, max_w):
+def _intro_squeeze(lines: list[str], max_h: int, max_w: int) -> list[str]:
     """Shrink art to fit the terminal by evenly dropping rows / columns."""
     h = len(lines)
     w = max(len(ln) for ln in lines)
@@ -195,18 +203,17 @@ def _intro_squeeze(lines, max_h, max_w):
     return lines
 
 
-def _intro_mask_color(line, col, ch):
+def _intro_mask_color(line: str, col: int, ch: str) -> Color:
     return FRAME_RED if ch == "X" and (col < 2 or col >= len(line) - 2 or set(line) == {"X"}) else MASK_WHITE
 
 
-def play_intro():
+def play_intro() -> None:
     """Mask + fsociety logo drawing itself (1.9 s), then the red mixon tools title."""
     cols, rows = shutil.get_terminal_size((120, 40))
     # the whole mask is always shown; on a small window it is squeezed to fit
     mask = _intro_squeeze(MASK_ART, max(8, rows - len(FSOCIETY_ART) - 1), cols - 1)
     logo = _intro_squeeze(FSOCIETY_ART, len(FSOCIETY_ART), cols - 1)
-    blocks = [(mask, _intro_mask_color), ([""], lambda *_: MASK_WHITE),
-              (logo, lambda *_: TEXT_WHITE)]
+    blocks = [(mask, _intro_mask_color), ([""], lambda *_: MASK_WHITE), (logo, lambda *_: TEXT_WHITE)]
     _intro_play(blocks, duration=1.9, hold=0.5)
     title = _intro_squeeze(MIXON_ART, rows, cols - 1)
     _intro_play([(title, lambda *_: TITLE_RED)], duration=1.0, hold=1.5)
