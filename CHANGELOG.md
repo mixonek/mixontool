@@ -13,8 +13,9 @@
   message explains how to get winget or Scoop. winget "already installed"
   codes are not errors, Scoop buckets are added when needed, a UAC note is
   shown before winget when not running as administrator.
-- Quit bar after a tool: a separator line and one bar with the input on the
-  left and the tool status (`nmap · exit 0`, `stopped (Ctrl+C)`, ...) on the right.
+- Pinned header while a tool runs: repo link, quit bar (input on the left,
+  `nmap · running` / `exit N` / `stopped (Ctrl+C)` on the right) and a line;
+  the tool scrolls below it and `quit` is typed on the header once it ends.
 - `quit` in the main menu exits at once, like `Q`.
 - Diagnostics status `FOUND` and a "Found, not checked" counter for tools that
   are present but not verified.
