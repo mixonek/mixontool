@@ -40,7 +40,8 @@ TOOLS_27 = {
     # OSINT & RECON (01-09)
     "01": {"name": "theharvester", "label": "theHarvester", "bins": ["theHarvester", "theharvester"],
            "ver_args": ["--version"], "desc": "Passive OSINT: emails, subdomains, hosts.",
-           "example": "-d example.com -b crtsh", "pipx": "theHarvester", "pip": "theHarvester",
+           "example": "-d example.com -b crtsh", "pipx": "git+https://github.com/laramies/theHarvester",
+           "pip": "git+https://github.com/laramies/theHarvester",
            "pkg": {"apt": "sudo apt install -y theharvester",
                    "pacman": "sudo pacman -S --needed --noconfirm theharvester"}},
     "02": {"name": "amass", "label": "Amass", "bins": ["amass"], "ver_args": ["version"],
@@ -129,7 +130,8 @@ TOOLS_27 = {
                    "default": "Install latest aircrack-ng via OS package manager"}},
     "18": {"name": "crackmapexec", "label": "NetExec / CME", "bins": ["nxc", "crackmapexec"],
            "ver_args": ["--version"], "desc": "SMB / LDAP / WinRM auditing.", "example": "--help",
-           "pipx": "netexec", "pip": "netexec",
+           "pipx": "git+https://github.com/Pennyw0rth/NetExec",
+           "pip": "git+https://github.com/Pennyw0rth/NetExec",
            "pkg": {"apt": "sudo apt install -y netexec",
                    "pacman": "sudo pacman -S --needed --noconfirm netexec"}},
     # EXPLOIT & SYSTEM (19-27)
