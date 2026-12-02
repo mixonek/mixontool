@@ -2,12 +2,20 @@
 
 import contextlib
 import os
+import sys
 from pathlib import Path
 
 REPO_URL = "https://github.com/mixonek/mixontool"
 
 
-ROOT = Path(__file__).resolve().parent.parent
+def _root() -> Path:
+    """Folder of the program: next to mixontool.exe when built, else the project folder."""
+    if getattr(sys, "frozen", False):  # PyInstaller build: __file__ is in a temporary folder
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent.parent
+
+
+ROOT = _root()
 
 
 # All files MIXONTOOL generates (logs, tool output files)
