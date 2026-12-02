@@ -87,13 +87,17 @@ Type `r` + Enter to run, `i` + Enter to install / reinstall, `quit` to go back.
 
 ### Running a tool
 
-1. Type the arguments for the tool (Enter = no arguments, `x` = cancel).
-2. The screen and the scrollback are cleared. The first line is the repo
-   link; below it the real tool runs in your terminal with its own banner,
-   colours, menus and prompt. The output is not captured or changed.
-3. `Ctrl+C` goes to the tool only (in `msfconsole` it stops the running
+1. `r` starts the tool at once, with no arguments, exactly as if you typed
+   its name in a terminal. The screen and the scrollback are cleared, the
+   first line is the repo link, and below it the real tool shows whatever it
+   shows on its own: its banner, help, menu or console prompt, with its own
+   colours. The output is not captured or changed.
+   Tools with their own console (Metasploit, Recon-ng, SET, radare2, ...) keep
+   running and you type their commands in them; command-line tools such as
+   Nmap print their banner and help and then end.
+2. `Ctrl+C` goes to the tool only (in `msfconsole` it stops the running
    module, `nmap` stops the scan); MIXONTOOL keeps running.
-4. When the tool ends, a line and a bar appear under its output:
+3. When the tool ends, a line and a bar appear under its output:
 
    ```
    ──────────────────────────────────────────────────────────────────────
@@ -154,7 +158,7 @@ Scoop and `pip --user` install for the current user without administrator
 rights. Scoop's `extras` bucket is added automatically when needed (Scoop needs
 `git` for that: `scoop install git`).
 
-| #  | Tool | Example arguments | Windows install |
+| #  | Tool | Example (typed in a terminal) | Windows install |
 |----|------|-------------------|-----------------|
 | 1  | theHarvester | `-d example.com -b crtsh` | pipx / pip from GitHub (needs Python 3.14+) |
 | 2  | Amass | `enum -passive -d example.com` | winget `OWASP.Amass`, Scoop `amass` |
@@ -195,8 +199,7 @@ for every tool are in [TOOLS.txt](TOOLS.txt).
 Everything MIXONTOOL writes goes into `mixontoolfiles/` (ignored by git):
 
 - `mixontool_diag.log`: start / exit, tools started and their exit codes,
-  install results and diagnostics summaries. Arguments you type are not
-  logged. Rotated at 512 KB (one backup, `.log.1`).
+  install results and diagnostics summaries. Rotated at 512 KB (one backup, `.log.1`).
 - `tool_paths.json`: paths of tools found outside the PATH.
 - Files the tools save themselves.
 

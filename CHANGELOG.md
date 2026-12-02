@@ -2,6 +2,10 @@
 
 ## 2.0.0 (2026-12-02)
 
+### Changed (behaviour)
+- `r` (run) starts the tool at once with no arguments, exactly as typing its
+  name in a terminal; the arguments prompt is gone.
+
 ### Added
 - Windows installer: winget, then Scoop, then pipx / pip, using only package
   IDs verified in the winget community repository and the official Scoop

@@ -1,7 +1,6 @@
 """The single run -> tool -> quit -> clean menu flow used by every tool."""
 
 import os
-import shlex
 import shutil
 import sys
 
@@ -9,7 +8,6 @@ from .config import FILES_DIR, IS_NT, REPO_URL
 from .log import log
 from .process import run_foreground, was_interrupted
 from .term import (
-    BOLD,
     GRAY,
     RED,
     RESET,
@@ -21,20 +19,6 @@ from .term import (
 )
 from .tools import install_hint
 from .ui import wait_for_quit
-
-
-def split_args(raw: str) -> list[str]:
-    """Split the typed arguments like a shell would (no shell is ever run)."""
-    if not IS_NT:
-        return shlex.split(raw)
-    # non-POSIX mode keeps the quotes in the token; strip them so the tool
-    # receives  C:\my dir\x.txt  and not  "C:\my dir\x.txt"
-    out = []
-    for tok in shlex.split(raw, posix=False):
-        if len(tok) >= 2 and tok[0] == tok[-1] and tok[0] in "\"'":
-            tok = tok[1:-1]
-        out.append(tok)
-    return out
 
 
 def repo_line() -> None:
@@ -56,36 +40,17 @@ def tool_argv(item: dict, path: str, args: list[str]) -> tuple[list[str], str | 
     return [os.path.basename(path), *args], path
 
 
-def _ask_tool_args(code: str, item: dict) -> list[str] | None:
-    """Arguments for the tool (None = cancelled)."""
-    repo_line()
-    print()
-    print(f"  {WHITE}{BOLD}[{int(code)}] {item['label']}{RESET}")
-    while True:
-        try:
-            raw = input(f"  {WHITE}Arguments{RESET} {GRAY}(Enter = none, x = cancel):{RESET} ").strip()
-        except (EOFError, KeyboardInterrupt):
-            return None
-        if raw.lower() == "x":
-            return None
-        try:
-            return split_args(raw) if raw else []
-        except ValueError as exc:
-            print(f"  {RED}[!] Argument error: {exc}{RESET}")
-
-
 def _tool_session(code: str, item: dict, path: str | None) -> None:
-    """Arguments -> clean page with the repo link -> the real tool -> quit bar."""
+    """Clean page with the repo link -> the real tool, started at once -> quit bar."""
     state = save_terminal()
     problem = ""  # message shown when the tool could not start
     if not path:
         repo_line()
         status, problem = "not installed", f"{item['label']} is not installed."
     else:
-        args = _ask_tool_args(code, item)
-        if args is None:
-            return
-        cmd, executable = tool_argv(item, path, args)
+        # started with no arguments, exactly as typing its name in a terminal:
+        # the tool shows its own banner / help / console
+        cmd, executable = tool_argv(item, path, [])
         # fresh page: the repo link on top, then only the tool's own output
         wipe_terminal()
         repo_line()
