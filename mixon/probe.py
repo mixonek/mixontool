@@ -37,7 +37,7 @@ def probe_tool(code: str, item: dict, deep: bool = False, path: str | None = Non
     or the check timed out).
     """
     path = path or find_binary(item["bins"], deep=deep)
-    hint = install_hint(item)
+    hint = install_hint(item, code)
     base = {"code": code, "name": item["name"], "label": item["label"], "hint": hint, "path": path}
     if not path:
         return {**base, "installed": False, "working": False, "version": "not installed"}

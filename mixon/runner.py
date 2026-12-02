@@ -104,7 +104,7 @@ def _tool_session(code: str, item: dict, path: str | None) -> None:
         restore_terminal(state)           # the tool may have left the terminal broken
     if problem:
         print()
-        hint = f" {GRAY}{install_hint(item)}{RESET}" if status == "not installed" else ""
+        hint = f" {GRAY}{install_hint(item, code)}{RESET}" if status == "not installed" else ""
         print(f"  {RED}[!] {problem}{RESET}{hint}")
     wait_for_quit(status=f"{item['name']} · {status}")
 

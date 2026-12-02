@@ -298,7 +298,8 @@ def run_diagnostics_report() -> None:
             on_normal_terminal(install_selected_tools, actionable)
         else:
             norm = normalize_cmd(choice)
-            on_normal_terminal(install_selected_tools, [(norm, TOOLS_27[norm], install_hint(TOOLS_27[norm]))])
+            on_normal_terminal(install_selected_tools, [(norm, TOOLS_27[norm], install_hint(TOOLS_27[norm], norm))],
+                               force=True)
 
 
 def show_info_screen() -> None:
@@ -349,7 +350,7 @@ def run_tool_launcher(code: str) -> None:
         if choice == "r":
             run_tool(code, item, path)
         elif choice == "i":
-            on_normal_terminal(install_selected_tools, [(code, item, info["hint"])])
+            on_normal_terminal(install_selected_tools, [(code, item, info["hint"])], force=True)
     else:
         print(f"  {WHITE}Status:{RESET}      {RED}NOT FOUND IN PATH{RESET}")
         print(f"  {WHITE}Install:{RESET}     {WHITE}{info['hint']}{RESET}")

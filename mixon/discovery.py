@@ -59,6 +59,9 @@ def _common_bin_dirs() -> list[Path]:
         la = os.environ.get("LOCALAPPDATA", "")
         if la:
             dirs.append(Path(la) / "Programs")
+            dirs.append(Path(la) / "Programs" / "BurpSuiteCommunity")
+            dirs.append(Path(la) / "Microsoft" / "WinGet" / "Links")   # winget portable apps
+        dirs.append(Path.home() / ".local" / "bin")                    # pipx
         dirs.append(Path.home() / "scoop" / "shims")
         dirs.append(Path(r"C:\ProgramData\chocolatey\bin"))
         dirs.append(Path(os.environ.get("SystemDrive", "C:") + "\\") / "metasploit-framework" / "bin")
@@ -304,5 +307,5 @@ def get_installed_stats() -> tuple[int, list[tuple[str, dict, str]]]:
         if code in have:
             installed += 1
         else:
-            missing.append((code, item, install_hint(item)))
+            missing.append((code, item, install_hint(item, code)))
     return installed, missing

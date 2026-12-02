@@ -1,21 +1,46 @@
-"""Registry of the 27 tools and how to install them on each package manager."""
+"""Registry of the 27 tools and how to install them on each package manager.
+
+Every install command here is real and was checked against the package
+source: Linux distribution packages, PyPI / the tool's own git repository
+for Python tools, and on Windows the winget community repository and the
+official Scoop buckets (Main, Extras). Tools that have no Windows package
+carry a note instead of a command.
+"""
 
 import shutil
 from functools import lru_cache
 
+from .config import IS_NT
+
+# texts that describe a manual install instead of a command to run
+MANUAL_PREFIXES = ("Install ", "Available on", "Not available on Windows", "No package manager")
+
+WINGET_ARGS = "--exact --accept-package-agreements --accept-source-agreements"
+
+# how to get a package manager when none is present
+GET_WINDOWS_MANAGER = ("No package manager found. Install winget (\"App Installer\" from the Microsoft Store) "
+                       "or Scoop (https://scoop.sh), then try again.")
+
 
 @lru_cache(maxsize=1)
 def detect_pkg_manager() -> str:
-    for mgr in ("apt", "dnf", "yum", "pacman", "apk", "brew", "choco"):
+    """The package manager MIXONTOOL installs with on this OS ("unknown" if none)."""
+    managers = ("winget", "scoop", "choco") if IS_NT else ("apt", "dnf", "yum", "pacman", "apk", "brew")
+    for mgr in managers:
         if shutil.which(mgr):
             return mgr
     return "unknown"
 
 
 def _python_installer_cmd(pipx_pkg, pip_pkg) -> str:
+    """pipx first, then pip; on Windows pip installs for the current user."""
     pkg = pipx_pkg or pip_pkg
     if not pkg:
         return ""
+    if IS_NT:
+        steps = [f"pipx install --force {pipx_pkg}"] if pipx_pkg else []
+        steps.append(f"pip install --user --upgrade {pkg}")
+        return "(" + " || ".join(steps) + ")"
     if pipx_pkg:
         return (
             f"(pipx install --force {pipx_pkg} "
@@ -25,7 +50,33 @@ def _python_installer_cmd(pipx_pkg, pip_pkg) -> str:
     return f"(pip install --upgrade --break-system-packages {pkg} || pip install --upgrade {pkg})"
 
 
-def install_hint(item: dict) -> str:
+def windows_install_cmd(code: str, item: dict) -> str:
+    """Install command chain for Windows: winget, then Scoop, then pipx/pip.
+
+    Only managers present on this machine are used. Returns a manual note
+    when the tool has no Windows package or no usable manager is installed.
+    """
+    win = WINDOWS.get(code, {})
+    if "note" in win:
+        return "Not available on Windows: " + win["note"]
+    steps = []
+    if win.get("winget") and shutil.which("winget"):
+        steps.append(f"winget install --id {win['winget']} {WINGET_ARGS}")
+    if win.get("scoop") and shutil.which("scoop"):
+        steps.append(f"scoop install {win['scoop']}")
+    py = _python_installer_cmd(item.get("pipx"), item.get("pip"))
+    if py:
+        steps.append(py[1:-1])
+    if not steps:
+        return GET_WINDOWS_MANAGER
+    return "(" + " || ".join(steps) + ")"
+
+
+def install_hint(item: dict, code: str | None = None) -> str:
+    """The install command (or manual note) for one tool on this machine."""
+    if IS_NT:
+        code = code or next((c for c, it in TOOLS_27.items() if it is item), "")
+        return windows_install_cmd(code, item)
     mgr = detect_pkg_manager()
     pkg_map = item.get("pkg", {})
     if mgr in pkg_map:
@@ -102,7 +153,7 @@ TOOLS_27 = {
            "pkg": {"apt": "sudo apt install -y gobuster",
                    "pacman": "sudo pacman -S --needed --noconfirm gobuster",
                    "default": "Install latest gobuster via OS package manager"}},
-    "13": {"name": "burpsuite", "label": "Burp Suite", "bins": ["burpsuite"], "ver_args": None,
+    "13": {"name": "burpsuite", "label": "Burp Suite", "bins": ["burpsuite", "BurpSuiteCommunity"], "ver_args": None,
            "desc": "Web app security testing proxy.", "example": "",
            "pkg": {"apt": "sudo apt install -y burpsuite",
                    "pacman": "sudo pacman -S --needed --noconfirm burpsuite",
@@ -190,3 +241,33 @@ COL_3_KEYS = ["19", "20", "21", "22", "23", "24", "25", "26", "27"]
 
 
 CAT_TITLES = ["OSINT & Recon", "Web & Password", "Exploit & System"]
+
+
+# Windows packages, verified in the winget community repository and the
+# official Scoop buckets. Python tools (theHarvester, Sherlock, sqlmap,
+# NetExec) use their pipx/pip entries above and need no row here.
+WINDOWS: dict[str, dict[str, str]] = {
+    "02": {"winget": "OWASP.Amass", "scoop": "amass"},
+    "03": {"note": "Recon-ng supports Linux and macOS only."},
+    "05": {"winget": "Insecure.Nmap", "scoop": "nmap"},
+    "06": {"note": "no package; build from https://github.com/robertdavidgraham/masscan."},
+    "07": {"note": "enum4linux needs Samba tools (Linux only)."},
+    "08": {"winget": "WiresharkFoundation.Wireshark", "scoop": "extras/wireshark"},
+    "09": {"note": "tcpdump is Linux/macOS only; use Wireshark / tshark [8] on Windows."},
+    "11": {"note": "no package; Nikto needs Perl, see https://github.com/sullo/nikto."},
+    "12": {"scoop": "gobuster"},
+    "13": {"winget": "PortSwigger.BurpSuite.Community"},
+    "14": {"note": "no package; THC Hydra is built for Linux / Cygwin."},
+    "15": {"note": "no package; download the Windows build from https://www.openwall.com/john/."},
+    "16": {"scoop": "hashcat"},
+    "17": {"scoop": "extras/aircrack-ng"},
+    "19": {"scoop": "extras/metasploit-framework"},
+    "20": {"note": "SET supports Linux only."},
+    "21": {"note": "TheFatRat supports Linux only."},
+    "22": {"scoop": "radare2"},
+    "23": {"note": "no package; Binwalk v3 is built with Rust (cargo install binwalk)."},
+    "24": {"note": "journalctl is part of systemd (Linux)."},
+    "25": {"note": "systemctl is part of systemd (Linux)."},
+    "26": {"note": "ss is part of iproute2 (Linux); on Windows use netstat -ano."},
+    "27": {"note": "ip is part of iproute2 (Linux); on Windows use ipconfig / route print."},
+}
