@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (2026-12-02)
+## 2026-12-02
 
 ### Changed (behaviour)
 - `r` (run) starts the tool at once with no arguments, exactly as typing its
@@ -58,7 +58,7 @@
 ### Removed
 - The unused `example` field of the tool registry (the examples are in the README).
 
-## 1.1.0 (2026-12-01)
+## 2026-12-01
 
 ### Changed
 - White interface instead of the rainbow borders; the menu is redrawn only

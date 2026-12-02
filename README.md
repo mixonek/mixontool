@@ -270,8 +270,8 @@ purpose).
 `mixontool.exe` is built by GitHub Actions on Windows
 (`.github/workflows/build-exe.yml`): every push to `main` and every pull
 request runs the tests on Windows and builds the exe (download it from the
-run's *Artifacts*); pushing a tag such as `v2.0.0` also publishes it on the
-Releases page. To build it yourself on Windows:
+run's *Artifacts*); publishing a release on GitHub (any tag name) attaches
+the exe to that release. To build it yourself on Windows:
 
 ```bat
 pip install pyinstaller
