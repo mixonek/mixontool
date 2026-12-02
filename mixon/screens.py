@@ -147,7 +147,7 @@ def build_menu(buffer: str, with_prompt: bool, msg: str = "") -> str:
         cursor = "▏"
         lines.append("")
         lines.append(indent + f"{frame_text('$')} {WHITE}{buffer}{RESET}{BLUE}{cursor}{RESET}")
-        hint = f"{RED}{msg}{RESET}" if msg else f"{GRAY}type 1-27, I, D or Q and press Enter{RESET}"
+        hint = f"{RED}{msg}{RESET}" if msg else f"{GRAY}type 1-27, I, D or Q / quit and press Enter{RESET}"
         lines.append(indent + "  " + hint)
 
     # assemble with per-line clear-to-EOL; clear-below at end
@@ -156,10 +156,12 @@ def build_menu(buffer: str, with_prompt: bool, msg: str = "") -> str:
 
 
 def normalize_cmd(text: str) -> str | None:
-    """'i' / 'D' / ' 5 ' / '05' -> canonical command, or None if invalid."""
+    """'i' / 'D' / ' 5 ' / '05' / 'quit' -> canonical command, or None if invalid."""
     t = text.strip().lower()
     if t in ("i", "d", "q"):
         return t
+    if t == "quit":                        # same as Q: leave the program at once
+        return "q"
     if t.isascii() and t.isdigit() and 1 <= int(t) <= len(TOOLS_27):
         return f"{int(t):02d}"
     return None
@@ -184,7 +186,7 @@ def main_menu() -> str:
             cmd = normalize_cmd(raw)
             if cmd:
                 return cmd
-            print(f"  {RED}Unknown option - type 1-27, I, D or Q.{RESET}")
+            print(f"  {RED}Unknown option - type 1-27, I, D or Q / quit.{RESET}")
 
     reader.flush()
     buffer, msg = "", ""
@@ -208,7 +210,7 @@ def main_menu() -> str:
                         cmd = normalize_cmd(buffer)
                         if cmd:
                             return cmd
-                        msg = f"'{buffer}' is not an option - type 1-27, I, D or Q"
+                        msg = f"'{buffer}' is not an option - type 1-27, I, D or Q / quit"
                         buffer = ""
                 elif key in ("\x7f", "\b"):
                     buffer, msg = buffer[:-1], ""
@@ -218,7 +220,7 @@ def main_menu() -> str:
                     raise EOFError
                 elif key == "\x1b":                # ANSI escape sequence (arrows etc.)
                     reader.skip_escape()
-                elif len(buffer) < 3 and (key in "0123456789" or key.lower() in ("i", "d", "q")):
+                elif len(buffer) < 4 and (key in "0123456789" or key.lower() in "iduqt"):
                     buffer, msg = buffer + key.lower(), ""
                 key = reader.get(0)
     finally:
