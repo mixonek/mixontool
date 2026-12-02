@@ -111,11 +111,7 @@ def test_run_quit_and_exit(app):
     app.send(b"5\r")
     app.wait_for(b"Run? [R]", after=mark)
     mark = len(app.out)
-    app.send(b"r\r")
-    app.wait_for(b"Arguments", after=mark)
-
-    mark = len(app.out)
-    app.send(b"\r")
+    app.send(b"r\r")  # run: the tool starts at once, no arguments prompt
     app.wait_for(b"fake>", after=mark)
     tool_page = app.out[mark:]
     plain = ANSI.sub(b"", tool_page)
@@ -123,6 +119,7 @@ def test_run_quit_and_exit(app):
     assert plain.index(b"https://github.com/mixonek/mixontool") < plain.index(b"FAKE-NMAP BANNER")
     assert b"\x1b[1;31mFAKE-NMAP BANNER" in tool_page  # the tool's own colours, unchanged
     assert b"example" not in plain
+    assert b"Arguments" not in plain
 
     tool_end = len(app.out)
     app.send(b"hi\r")

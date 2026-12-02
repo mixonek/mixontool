@@ -11,15 +11,6 @@ from mixon.process import run_foreground, was_interrupted
 posix_only = pytest.mark.skipif(sys.platform == "win32", reason="POSIX behaviour")
 
 
-def test_split_args_like_a_shell():
-    assert runner.split_args('-sV "my host" -p 80') == ["-sV", "my host", "-p", "80"]
-
-
-def test_split_args_rejects_open_quote():
-    with pytest.raises(ValueError):
-        runner.split_args('"unbalanced')
-
-
 @posix_only
 def test_tool_gets_its_plain_name_as_argv0():
     cmd, exe = runner.tool_argv({}, "/usr/bin/nmap", ["-sV"])
@@ -56,3 +47,15 @@ def test_repo_line_is_one_line(capsys):
     out = capsys.readouterr().out
     assert out.count("\n") == 1
     assert "https://github.com/mixonek/mixontool" in out
+
+
+@posix_only
+def test_run_starts_the_tool_at_once_without_arguments(monkeypatch, make_exe):
+    exe = make_exe("nmap")
+    started = []
+    monkeypatch.setattr(runner, "run_foreground", lambda argv, **k: started.append((argv, k)) or 0)
+    monkeypatch.setattr(runner, "wait_for_quit", lambda **k: None)
+    monkeypatch.setattr(runner, "wipe_terminal", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda *a: pytest.fail("no question may be asked before the tool"))
+    runner._tool_session("05", {"name": "nmap", "label": "Nmap"}, str(exe))
+    assert started == [(["nmap"], {"cwd": started[0][1]["cwd"], "executable": str(exe)})]
