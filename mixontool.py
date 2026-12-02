@@ -1634,9 +1634,11 @@ def show_info_screen() -> None:
 # ---------------------------------------------------------------------------
 #  TOOL LAUNCHER
 # ---------------------------------------------------------------------------
-# modes a crashed or careless tool can leave switched on
+# modes a crashed or careless tool can leave switched on.
+# No ESC[?1049l here: in the normal screen many terminals (Windows Terminal,
+# xterm) still restore the cursor saved at ESC[?1049h, which jumped the cursor
+# back up and made the next line overwrite the tool's output.
 TERM_SANE = ("\033[0m"              # colours / attributes
-             "\033[?1049l"          # leave a tool's alternate screen
              "\033[r"               # scroll region
              "\033[?25h"            # cursor visible
              "\033[?7h"             # line wrap
@@ -1853,5 +1855,5 @@ if __name__ == "__main__":
     try:
         main()
     except (KeyboardInterrupt, EOFError):
-        sys.stdout.write(TERM_SANE + "\n")
+        sys.stdout.write("\033[?1049l" + TERM_SANE + "\n")
         sys.stdout.flush()
