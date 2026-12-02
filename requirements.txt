@@ -1,0 +1,3 @@
+# MIXONTOOL itself uses only the Python standard library (Python 3.10+).
+# Nothing to install for the program; the security tools it launches are
+# installed from the program (Info -> Install all tools, or per tool).

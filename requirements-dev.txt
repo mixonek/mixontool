@@ -1,0 +1,7 @@
+# Development: tests, formatting and linting
+pytest>=8.0
+black>=24.0
+ruff>=0.5
+
+# type checking (used in development, not needed to run the program)
+mypy>=1.10
