@@ -51,8 +51,10 @@ package manager; the links are the official upstream pages.
 -----------------------------------------------------------
 - Linux / Kali: most tools install in one step with the built-in
   "Install all tools" option (apt / dnf / pacman / pipx / pip, needs sudo).
-- Windows: Python-based tools (sqlmap, sherlock, theHarvester, netexec)
-  install via pip automatically; the rest use the official links above.
+- Windows: the built-in installer uses winget, then Scoop, and pipx/pip
+  for Python tools (sqlmap, sherlock, theHarvester, NetExec). Tools with no
+  Windows package (Linux-only tools, Hydra, John, Nikto, Masscan, Binwalk)
+  use the official links above.
 - journalctl / systemctl / ss / ip ship with Linux by default.
 
 For authorized security testing and educational use only.

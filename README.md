@@ -1,118 +1,258 @@
-<div align="center">
-
 # MIXONTOOL
 
-**An animated terminal multitool & diagnostics launcher for security tooling.**
-Built with **Python**.
+A terminal launcher, installer and health check for 27 common security tools.
+Pick a tool from one menu, and MIXONTOOL starts the real tool exactly as if you
+typed its command yourself, installs it if it is missing, and tells you which
+tools on the machine actually work.
 
-![menu](assets/menu.png)
+![main menu](assets/menu.png)
 
-</div>
-
----
-
-## ✨ Features
-
-- **27 security tools** grouped into 3 clean categories:
-  - **OSINT & Recon** — theHarvester, Amass, Recon-ng, Sherlock, Nmap, Masscan, enum4linux, Wireshark, tcpdump
-  - **Web & Password** — SQLmap, Nikto, Gobuster, Burp Suite, Hydra, John, Hashcat, Aircrack-ng, NetExec
-  - **Exploit & System** — Metasploit, SET, TheFatRat, Radare2, Binwalk, journalctl, systemctl, ss, ip
-- **Live diagnostics** — detects what's installed, shows versions, and installs/updates missing tools with the right package manager (apt / dnf / pacman / pipx / pip).
-- **Clean white TUI** — white ASCII art and borders, fsociety-style mask intro on launch, truecolor.
-- **Fullscreen on launch** and cross-platform (Linux / Windows / macOS).
-
-### Boot animation
-![loader](assets/loader.gif)
-
-### Intro
-![intro](assets/intro.png)
+Works on Linux, Windows and macOS. Written in Python, standard library only.
 
 ---
 
-## 📦 Download & run
+## Requirements
 
-### Linux / macOS (terminal)
+- Python 3.10 or newer
+- A terminal with colour support (Windows Terminal, GNOME Terminal, Konsole, iTerm2, Kitty, ...)
+- The security tools themselves are optional: MIXONTOOL can install them for you
+
+Install Python if needed:
+
+```bash
+sudo apt install python3      # Debian / Ubuntu / Kali
+sudo pacman -S python         # Arch
+```
+
+On Windows, install Python from <https://www.python.org/downloads/> and tick
+**Add Python to PATH**.
+
+---
+
+## Install and run
+
+**Linux / macOS**
+
 ```bash
 git clone https://github.com/mixonek/mixontool.git
 cd mixontool
 bash launch.sh
 ```
 
-### Windows (cmd)
+**Windows (cmd or PowerShell)**
+
 ```bat
 git clone https://github.com/mixonek/mixontool.git
 cd mixontool
 launch.bat
 ```
 
-Don't have git? Click **Code → Download ZIP** on GitHub, extract it, then run
-`launch.bat` (Windows) or `bash launch.sh` (Linux/macOS).
+Without git: **Code → Download ZIP** on GitHub, extract it, run `launch.bat`
+(Windows) or `bash launch.sh` (Linux / macOS). You can also run
+`python mixontool.py` directly.
+
+The launchers check for Python 3.10+ and create the `mixontoolfiles/` folder.
+Run from an administrator terminal (Windows) or with `sudo` only when a tool
+needs it (packet capture, raw scans).
 
 ---
 
-## 🔧 Requirements
+## Using it
 
-- **Python 3.10+** (uses only the standard library — no `pip install` needed for the UI)
-- **A truecolor terminal** for the colors: Windows Terminal, GNOME Terminal, iTerm2, Kitty, Alacritty, etc.
+### Main menu
 
-Install Python:
-```bash
-sudo apt install python3          # Debian / Ubuntu / Kali
-sudo pacman -S python             # Arch
-```
-On Windows, get Python from <https://www.python.org/downloads/> (tick **Add Python to PATH**).
+Type at the `$` prompt and press **Enter**:
+
+| Input        | Action                                        |
+|--------------|-----------------------------------------------|
+| `1` – `27`   | Open a tool (status, run, install)            |
+| `I`          | Info and *install all missing tools*          |
+| `D`          | Diagnostics: check every tool                 |
+| `Q` / `quit` | Exit at once (no confirmation)                |
+
+`Tools N/27` in the top-right corner is the number of tools found on this
+machine. A green dot means the tool was found, a red dot means it was not.
+`Ctrl+C` in the main menu also exits.
+
+### Tool screen
+
+Shows the description, the binary that was found, its status and version:
+
+- `INSTALLED`: found and it answered its version / help call
+- `INSTALLED (not checked)`: found, but not launched to check it (GUI and slow tools: Burp Suite, Metasploit, SET, TheFatRat) or the check timed out
+- `INSTALLED, NOT WORKING`: found but broken (for example a missing library)
+- `NOT FOUND IN PATH`: not installed; the screen shows the install command
+
+Type `r` + Enter to run, `i` + Enter to install / reinstall, `quit` to go back.
+
+### Running a tool
+
+1. Type the arguments for the tool (Enter = no arguments, `x` = cancel).
+2. The screen and the scrollback are cleared. The first line is the repo
+   link; below it the real tool runs in your terminal with its own banner,
+   colours, menus and prompt. The output is not captured or changed.
+3. `Ctrl+C` goes to the tool only (in `msfconsole` it stops the running
+   module, `nmap` stops the scan); MIXONTOOL keeps running.
+4. When the tool ends, a line and a bar appear under its output:
+
+   ```
+   ──────────────────────────────────────────────────────────────────────
+     type quit to return to the menu ›                       nmap · exit 0
+   ```
+
+   Type `quit` (any letter case) to go back to a clean main menu. Anything
+   else is ignored. `Ctrl+C` or `Ctrl+D` also go back.
+
+Tools run in the `mixontoolfiles/` folder, so files they save (for example
+`nmap -oN scan.txt`) land there.
+
+### Diagnostics (`D`)
+
+Checks all 27 tools in parallel and, for any tool not found on the PATH,
+scans the disk (home folder, `/opt`, `/usr/local`, `/snap`, `/usr`, or the
+Program Files and AppData folders on Windows). Results:
+
+| Status    | Meaning                                                 |
+|-----------|---------------------------------------------------------|
+| `OK`      | Found and it answered its version / help call           |
+| `FOUND`   | Found, not verified (not launched, or the check timed out) |
+| `WARN`    | Found but not working                                   |
+| `MISSING` | Not found                                               |
+
+Then type `all` to install or fix every `WARN` / `MISSING` tool, a number
+(`1`–`27`) for one tool, or `quit` to go back.
+
+Tools found outside the PATH (for example cloned from GitHub into your home
+folder) are remembered in `mixontoolfiles/tool_paths.json`, so they show as
+installed on the next start.
+
+### Info and install all (`I`)
+
+Shows how many tools are installed. Type `a` + Enter to install every missing
+tool (you are asked to confirm), or `quit` to go back.
 
 ---
 
-## 🕹️ Usage
+## Installing tools
 
-Once it boots, type at the `$` prompt and press **Enter**:
+MIXONTOOL runs the real install command for the operating system it is on and
+checks the result. It never runs Linux commands on Windows or the other way
+round, and a tool counts as installed only when the command succeeded **and**
+the tool is found and working afterwards. One failed tool does not stop the
+rest of a batch. Tools that are already installed and working are skipped
+(except when you choose **reinstall** for that tool).
 
-| Input      | Action                                   |
-|------------|------------------------------------------|
-| `1`–`27`   | Open a tool (run it or install it)       |
-| `I`        | Info & creator / install all tools       |
-| `D`        | Diagnostics (versions + health check)    |
-| `Q`        | Quit                                     |
+**Linux / macOS**: the system package manager (`apt`, `dnf`, `pacman`, ...)
+with `sudo`, and `pipx` / `pip` for Python tools. Before an `apt` install the
+package index is refreshed.
 
-Opening a tool shows its status: type `r` to run it, `i` to install it, or
-`quit` to go back. Running a tool clears the screen and starts the real tool
-exactly as if you typed it yourself (its own banner, menu and prompt), with
-only the MIXONTOOL repo link above it. When the tool ends (or `Ctrl+C`), type
-`quit` to return to a clean main menu.
-Installing uses your package manager and asks for `sudo` when needed.
+**Windows**: `winget` first, then Scoop, then `pipx` / `pip` for Python tools.
+Only managers that are installed are used; with none, MIXONTOOL tells you how
+to get winget (*App Installer* from the Microsoft Store) or Scoop
+(<https://scoop.sh>). winget installers may show a UAC (administrator) prompt;
+Scoop and `pip --user` install for the current user without administrator
+rights. Scoop's `extras` bucket is added automatically when needed (Scoop needs
+`git` for that: `scoop install git`).
+
+| #  | Tool | Example arguments | Windows install |
+|----|------|-------------------|-----------------|
+| 1  | theHarvester | `-d example.com -b crtsh` | pipx / pip from GitHub (needs Python 3.14+) |
+| 2  | Amass | `enum -passive -d example.com` | winget `OWASP.Amass`, Scoop `amass` |
+| 3  | Recon-ng | *(no arguments: opens its console)* | Linux / macOS only |
+| 4  | Sherlock | `someusername` | pipx / pip `sherlock-project` |
+| 5  | Nmap | `-sV -T4 scanme.nmap.org` | winget `Insecure.Nmap`, Scoop `nmap` |
+| 6  | Masscan | `-p80,443 192.168.1.0/24 --rate 1000` | no package (build from source) |
+| 7  | enum4linux | `-a 192.168.1.10` | Linux only |
+| 8  | Wireshark / tshark | `-D` (list interfaces) | winget `WiresharkFoundation.Wireshark`, Scoop `extras/wireshark` |
+| 9  | tcpdump | `-D` | Linux / macOS only (use tshark on Windows) |
+| 10 | sqlmap | `-u "http://testphp.vulnweb.com/listproducts.php?cat=1" --batch` | pipx / pip `sqlmap` |
+| 11 | Nikto | `-h http://example.com` | no package (needs Perl) |
+| 12 | Gobuster | `dir -u http://example.com -w wordlist.txt` | Scoop `gobuster` |
+| 13 | Burp Suite | *(no arguments: GUI)* | winget `PortSwigger.BurpSuite.Community` |
+| 14 | THC Hydra | `-l admin -P passwords.txt ssh://192.168.1.10` | no package |
+| 15 | John the Ripper | `--test` | no package (official Windows build) |
+| 16 | Hashcat | `-b` (benchmark) | Scoop `hashcat` |
+| 17 | Aircrack-ng | `-w wordlist.txt capture.cap` | Scoop `extras/aircrack-ng` |
+| 18 | NetExec | `smb 192.168.1.0/24` | pipx / pip from GitHub (needs Python 3.11+) |
+| 19 | Metasploit | `-q` | Scoop `extras/metasploit-framework` |
+| 20 | SET | *(no arguments)* | Linux only |
+| 21 | TheFatRat | *(no arguments)* | Linux only |
+| 22 | Radare2 | `-A /bin/ls` | Scoop `radare2` |
+| 23 | Binwalk | `firmware.bin` | no package (Binwalk v3: `cargo install binwalk`) |
+| 24 | journalctl | `-n 20 --no-pager` | Linux only |
+| 25 | systemctl | `--failed` | Linux only |
+| 26 | ss | `-tulnp` | Linux only (`netstat -ano` on Windows) |
+| 27 | ip | `addr show` | Linux only (`ipconfig` on Windows) |
+
+theHarvester and NetExec are installed from their official GitHub
+repositories: the names on PyPI are not those tools. Official download links
+for every tool are in [TOOLS.txt](TOOLS.txt).
 
 ---
 
-## 📁 Project structure
+## Files and logs
+
+Everything MIXONTOOL writes goes into `mixontoolfiles/` (ignored by git):
+
+- `mixontool_diag.log`: start / exit, tools started and their exit codes,
+  install results and diagnostics summaries. Arguments you type are not
+  logged. Rotated at 512 KB (one backup, `.log.1`).
+- `tool_paths.json`: paths of tools found outside the PATH.
+- Files the tools save themselves.
+
+Set `MIXONTOOL_DEBUG=1` to also log debug details (for bug reports).
+
+---
+
+## Project structure
 
 ```
 mixontool/
-├── mixontool.py        # main launcher (Python TUI)
-├── launch.bat           # Windows launcher
-├── launch.sh            # Linux / macOS launcher
-├── assets/              # screenshots for this README
-└── mixontoolfiles/     # everything the tool generates lands here
-    ├── mixontool_diag.log
-    └── ...              # result files written by the tools
+├── mixontool.py        # entry point: python mixontool.py
+├── launch.sh           # Linux / macOS launcher
+├── launch.bat          # Windows launcher
+├── mixon/              # the program
+│   ├── app.py          # start-up and main loop
+│   ├── screens.py      # main menu, tool screen, diagnostics, info
+│   ├── runner.py       # run -> tool -> quit -> clean menu (every tool)
+│   ├── tools.py        # the 27 tools and their install commands
+│   ├── installer.py    # Linux and Windows installer
+│   ├── discovery.py    # finding tools (PATH, folders, disk scan)
+│   ├── probe.py        # checking that a tool runs, reading its version
+│   ├── process.py      # starting processes, Ctrl+C handling
+│   ├── term.py         # terminal control (colours, screens, state)
+│   ├── ui.py           # key reader, quit command line, drawing helpers
+│   ├── intro.py        # launch intro
+│   ├── log.py          # log file
+│   └── config.py       # paths and constants
+├── tests/              # pytest suite
+├── assets/             # README images
+└── mixontoolfiles/     # runtime files (created on first run)
 ```
 
-All runtime output (logs and files the tools save) is written into
-**`mixontoolfiles/`**, so the repo root stays clean. That folder is created
-automatically on first run.
+---
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest          # tests (the terminal tests need Linux or macOS)
+python -m ruff check .    # lint, incl. import order
+python -m black --check . # formatting
+python -m mypy mixon      # type checks
+```
+
+The program has no runtime dependencies (`requirements.txt` is empty on
+purpose). Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
-## ⚠️ Disclaimer
+## Legal
 
-This project is for **authorized security testing and educational use only**.
-Use it exclusively on systems you own or have **explicit written permission** to
-test. You are
-responsible for complying with all applicable laws. See
-[SECURITY.md](SECURITY.md).
+For authorized security testing and education only: use it on systems you
+own or have written permission to test. You are responsible for complying
+with the law. See [SECURITY.md](SECURITY.md).
 
----
+## License
 
-## 📜 License
-
-[MIT](LICENSE) © 2026 **mixon**
+[MIT](LICENSE) © 2026 mixon
