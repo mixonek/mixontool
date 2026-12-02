@@ -1788,8 +1788,13 @@ def _ask_tool_args(code: str, item: dict) -> list[str] | None:
 
 
 def _tool_session(code: str, item: dict, path: str | None) -> None:
+    """Arguments -> clean page with the repo link -> the real tool -> quit bar."""
     state = _save_terminal()
-    if path:
+    problem = ""                           # message shown when the tool could not start
+    if not path:
+        _repo_line()
+        status, problem = "not installed", f"{item['label']} is not installed."
+    else:
         args = _ask_tool_args(code, item)
         if args is None:
             return
@@ -1798,23 +1803,23 @@ def _tool_session(code: str, item: dict, path: str | None) -> None:
         wipe_terminal()
         _repo_line()
         cwd = str(FILES_DIR) if FILES_DIR.is_dir() else None   # result files land in mixontoolfiles/
-        missing = False
         try:
             # inherited terminal (no pipes): the tool draws its own banner, colours and prompt;
             # Ctrl+C goes to the tool only (e.g. aborts a msfconsole module), not to MIXONTOOL
             rc = _run_foreground(cmd, cwd=cwd, executable=executable)
             status = "stopped (Ctrl+C)" if _was_interrupted(rc) else f"exit {rc}"
-        except OSError as exc:             # removed / not executable any more
-            status, missing = f"error: {exc}", True
+        except FileNotFoundError:          # removed since it was found
+            status, problem = "not installed", f"{item['label']} is not installed."
+        except PermissionError:
+            status, problem = "permission denied", f"{item['label']} cannot be run: permission denied ({path})."
+        except OSError as exc:             # e.g. wrong architecture / bad interpreter line
+            status, problem = "cannot start", f"{item['label']} cannot be started: {exc}"
         write_diag_log(f"Tool [{code}] {item['name']} {status}")
         _restore_terminal(state)           # the tool may have left the terminal broken
-    else:
-        _repo_line()
-        missing = True
-    if missing:
+    if problem:
         print()
-        print(f"  {RED}[!] {item['label']} is not installed.{RESET} {GRAY}{install_hint(item)}{RESET}")
-        status = "not installed"
+        hint = f" {GRAY}{install_hint(item)}{RESET}" if status == "not installed" else ""
+        print(f"  {RED}[!] {problem}{RESET}{hint}")
     wait_for_quit(status=f"{item['name']} · {status}")
 
 
