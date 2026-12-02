@@ -98,7 +98,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["theHarvester", "theharvester"],
         "ver_args": ["--version"],
         "desc": "Passive OSINT: emails, subdomains, hosts.",
-        "example": "-d example.com -b crtsh",
         "pipx": "git+https://github.com/laramies/theHarvester",
         "pip": "git+https://github.com/laramies/theHarvester",
         "pkg": {
@@ -112,7 +111,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["amass"],
         "ver_args": ["version"],
         "desc": "Attack surface mapping, subdomain enum.",
-        "example": "enum -passive -d example.com",
         "pkg": {
             "apt": "sudo apt install -y amass",
             "pacman": "sudo pacman -S --needed --noconfirm amass",
@@ -125,7 +123,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["recon-ng"],
         "ver_args": ["--version"],
         "desc": "Modular reconnaissance framework.",
-        "example": "",
         "pkg": {
             "apt": "sudo apt install -y recon-ng",
             "pacman": "sudo pacman -S --needed --noconfirm recon-ng",
@@ -138,7 +135,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["sherlock"],
         "ver_args": ["--version"],
         "desc": "Find social accounts by username.",
-        "example": "--version",
         "pipx": "sherlock-project",
         "pip": "sherlock-project",
         "pkg": {
@@ -152,7 +148,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["nmap"],
         "ver_args": ["--version"],
         "desc": "Network discovery and service scan.",
-        "example": "-sV -T4 scanme.nmap.org",
         "pkg": {
             "apt": "sudo apt install -y nmap",
             "dnf": "sudo dnf install -y nmap",
@@ -167,7 +162,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "ver_args": ["--version"],
         "root": True,
         "desc": "Fast TCP port and IP range scanner.",
-        "example": "--version",
         "pkg": {
             "apt": "sudo apt install -y masscan",
             "dnf": "sudo dnf install -y masscan",
@@ -181,7 +175,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["enum4linux", "enum4linux-ng"],
         "ver_args": ["-h"],
         "desc": "SMB / Samba enumeration.",
-        "example": "-h",
         "pkg": {
             "apt": "sudo apt install -y enum4linux",
             "pacman": "sudo pacman -S --needed --noconfirm enum4linux",
@@ -194,7 +187,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["tshark", "wireshark"],
         "ver_args": ["--version"],
         "desc": "Packet capture / protocol analyzer.",
-        "example": "-D",
         "pkg": {
             "apt": "sudo apt install -y tshark wireshark",
             "dnf": "sudo dnf install -y wireshark-cli wireshark",
@@ -208,7 +200,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["tcpdump"],
         "ver_args": ["--version"],
         "desc": "CLI packet sniffer / traffic filter.",
-        "example": "-D",
         "pkg": {
             "apt": "sudo apt install -y tcpdump",
             "dnf": "sudo dnf install -y tcpdump",
@@ -223,7 +214,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["sqlmap"],
         "ver_args": ["--version"],
         "desc": "SQL injection detection and testing.",
-        "example": "--version",
         "pipx": "sqlmap",
         "pip": "sqlmap",
         "pkg": {
@@ -238,7 +228,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["nikto"],
         "ver_args": ["-Version"],
         "desc": "Web server configuration scanner.",
-        "example": "-h http://example.com",
         "pkg": {
             "apt": "sudo apt install -y nikto",
             "pacman": "sudo pacman -S --needed --noconfirm nikto",
@@ -251,7 +240,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["gobuster"],
         "ver_args": ["version"],
         "desc": "Directory / DNS brute-forcer.",
-        "example": "dir -u http://example.com -w /usr/share/wordlists/dirb/common.txt",
         "pkg": {
             "apt": "sudo apt install -y gobuster",
             "pacman": "sudo pacman -S --needed --noconfirm gobuster",
@@ -264,7 +252,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["burpsuite", "BurpSuiteCommunity"],
         "ver_args": None,
         "desc": "Web app security testing proxy.",
-        "example": "",
         "pkg": {
             "apt": "sudo apt install -y burpsuite",
             "pacman": "sudo pacman -S --needed --noconfirm burpsuite",
@@ -277,7 +264,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["hydra"],
         "ver_args": ["-h"],
         "desc": "Network login testing (SSH/FTP/HTTP).",
-        "example": "-h",
         "pkg": {
             "apt": "sudo apt install -y hydra",
             "dnf": "sudo dnf install -y hydra",
@@ -291,7 +277,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["john"],
         "ver_args": ["--list=build-info"],
         "desc": "Password auditing / hash cracker.",
-        "example": "--test",
         "pkg": {
             "apt": "sudo apt install -y john",
             "dnf": "sudo dnf install -y john",
@@ -305,7 +290,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["hashcat"],
         "ver_args": ["--version"],
         "desc": "Password hash recovery / auditing.",
-        "example": "--benchmark",
         "pkg": {
             "apt": "sudo apt install -y hashcat",
             "dnf": "sudo dnf install -y hashcat",
@@ -319,7 +303,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["aircrack-ng"],
         "ver_args": ["--help"],
         "desc": "802.11 wireless auditing suite.",
-        "example": "--help",
         "pkg": {
             "apt": "sudo apt install -y aircrack-ng",
             "dnf": "sudo dnf install -y aircrack-ng",
@@ -333,7 +316,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["nxc", "crackmapexec"],
         "ver_args": ["--version"],
         "desc": "SMB / LDAP / WinRM auditing.",
-        "example": "--help",
         "pipx": "git+https://github.com/Pennyw0rth/NetExec",
         "pip": "git+https://github.com/Pennyw0rth/NetExec",
         "pkg": {
@@ -348,7 +330,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["msfconsole"],
         "ver_args": None,
         "desc": "Exploitation / auxiliary framework.",
-        "example": "-q",
         "pkg": {
             "apt": "sudo apt install -y metasploit-framework",
             "pacman": "sudo pacman -S --needed --noconfirm metasploit",
@@ -362,7 +343,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "ver_args": None,
         "root": True,
         "desc": "Social engineering testing framework.",
-        "example": "",
         "pkg": {
             "apt": "sudo apt install -y set",
             "default": "Install latest setoolkit via distribution package",
@@ -375,7 +355,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "ver_args": None,
         "root": True,
         "desc": "Payload generation (authorized lab).",
-        "example": "",
         "pkg": {"default": "Install latest from trusted upstream repo in isolated lab"},
     },
     "22": {
@@ -384,7 +363,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["r2", "radare2"],
         "ver_args": ["-v"],
         "desc": "Reverse engineering / binary analysis.",
-        "example": "-v",
         "pkg": {
             "apt": "sudo apt install -y radare2",
             "dnf": "sudo dnf install -y radare2",
@@ -398,7 +376,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["binwalk"],
         "ver_args": ["-h"],
         "desc": "Firmware analysis / extraction.",
-        "example": "-h",
         "pkg": {
             "apt": "sudo apt install -y binwalk",
             "dnf": "sudo dnf install -y binwalk",
@@ -412,7 +389,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["journalctl"],
         "ver_args": ["--version"],
         "desc": "Systemd journal log viewer.",
-        "example": "-n 20 --no-pager",
         "pkg": {
             "apt": "sudo apt install -y systemd",
             "dnf": "sudo dnf install -y systemd",
@@ -426,7 +402,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["systemctl"],
         "ver_args": ["--version"],
         "desc": "Systemd service / unit manager.",
-        "example": "--failed",
         "pkg": {
             "apt": "sudo apt install -y systemd",
             "dnf": "sudo dnf install -y systemd",
@@ -440,7 +415,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["ss"],
         "ver_args": ["-V"],
         "desc": "Socket statistics / listening ports.",
-        "example": "-tulnp",
         "pkg": {
             "apt": "sudo apt install -y iproute2",
             "dnf": "sudo dnf install -y iproute",
@@ -454,7 +428,6 @@ TOOLS_27: dict[str, dict[str, Any]] = {
         "bins": ["ip"],
         "ver_args": ["-V"],
         "desc": "Interfaces, addresses, routing.",
-        "example": "addr show",
         "pkg": {
             "apt": "sudo apt install -y iproute2",
             "dnf": "sudo dnf install -y iproute",
