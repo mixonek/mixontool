@@ -32,7 +32,7 @@ jobs:
         run: python -m pytest
 
       - name: Build mixontool.exe
-        run: pyinstaller --onefile --console --name mixontool mixontool.py
+        run: pyinstaller --onefile --console --name mixontool --icon assets/mixontool.ico mixontool.py
 
       - name: Smoke test (start, then quit from the menu)
         shell: pwsh

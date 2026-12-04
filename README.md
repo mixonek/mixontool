@@ -275,7 +275,7 @@ the exe to that release. To build it yourself on Windows:
 
 ```bat
 pip install pyinstaller
-pyinstaller --onefile --console --name mixontool mixontool.py
+pyinstaller --onefile --console --name mixontool --icon assets/mixontool.ico mixontool.py
 ``` Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ---
